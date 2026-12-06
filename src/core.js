@@ -29,7 +29,7 @@ function base(value) {
 }
 function validate(c) {
   base(c.host);
-  base(c.companion);
+  if (c.mode === "companion") base(c.companion);
   if (!["monitor", "atem", "usb", "companion"].includes(c.mode))
     throw Error("Invalid mode");
   if (typeof c.code !== "string" || c.code.length > 100)

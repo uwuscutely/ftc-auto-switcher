@@ -6,3 +6,9 @@
 - Keep Windows SDK activation and device calls outside the Electron main and renderer processes. Load output drivers only when the operator connects. Keep activity updates bounded and respect reduced motion.
 - Use Title Case for controls, sentence case for instructions and conventional casing for FTC, ATEM, HDMI, OBS and USB. Report observed connection states and provide an actionable recovery when setup fails.
 - Use npm test and the packaged desktop smoke test. Report separately what ran against mocks, a packaged executable and physical hardware. Keep local configuration, device logs, dependencies, vendor SDK files and release binaries out of Git.
+
+## Dependency Sources and Release Review
+
+- Obtain vendor SDKs, generated bindings and protocol contracts from the vendor or the equipment operator's versioned export. Generate USB interfaces from the official Blackmagic IDL. Reject SDK binaries copied from sample apps, forks, mirrors or abandoned repositories.
+- For each direct dependency or copied asset, record its purpose, publisher, locked version, license and upstream link in DEPENDENCIES.md. For community-maintained integrations, identify the maintainer explicitly and check recent releases, archived status, supported runtime and advisories before adoption or upgrades.
+- Before a release, compare locked versions with the publisher's stable releases. Run npm outdated, npm audit and npm audit --omit=dev. Investigate build-time advisories too. Document outstanding findings and compatibility constraints. Review lockfile sources and integrity hashes. Exercise both packaged formats on Windows after Electron or packaging changes.

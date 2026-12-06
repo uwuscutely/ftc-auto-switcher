@@ -169,8 +169,10 @@ window.ftc.on("log", (line) => {
   logFramePending = true;
   setTimeout(() => {
     logFramePending = false;
-    el("log").textContent = lines.join("\n");
-    el("log").scrollTop = el("log").scrollHeight;
+    const log = el("log");
+    const following = log.scrollHeight - log.clientHeight - log.scrollTop < 4;
+    log.textContent = lines.join("\n");
+    if (following) log.scrollTop = log.scrollHeight;
   }, 32);
 });
 el("settings").addEventListener("submit", (e) => e.preventDefault());

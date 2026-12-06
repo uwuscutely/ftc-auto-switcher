@@ -28,7 +28,7 @@ class ScoringStream extends EventEmitter {
     let lastPong = true;
     let openedAt;
     ws.on("open", () => {
-      if (this.stopped) return;
+      if (this.socket !== ws || this.stopped) return;
       openedAt = Date.now();
       this.emit("connected");
       this.heartbeat = setInterval(() => {
@@ -42,12 +42,13 @@ class ScoringStream extends EventEmitter {
       lastPong = true;
     });
     ws.on("message", (data, binary) => {
-      if (!this.stopped && !binary) this.emit("update", data.toString());
+      if (this.socket === ws && !this.stopped && !binary) this.emit("update", data.toString());
     });
     ws.on("error", (error) => {
-      if (!this.stopped) this.emit("notice", error.message);
+      if (this.socket === ws && !this.stopped) this.emit("notice", error.message);
     });
     ws.on("close", () => {
+      if (this.socket !== ws) return;
       clearInterval(this.heartbeat);
       if (this.stopped) return;
       if (openedAt && Date.now() - openedAt > 30000) this.attempt = 0;

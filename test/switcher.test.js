@@ -292,3 +292,33 @@ test("a string in the verification setting never grants permission to arm", () =
   engine.connected = true;
   assert.throws(() => engine.arm(), /Verify/);
 });
+
+test("USB settings accept an empty inactive Companion URL", () => {
+  assert.doesNotThrow(() => new Engine(config({ mode: "usb", companion: "" })));
+  assert.throws(() => new Engine(config({ mode: "companion", companion: "" })));
+});
+
+test("retired scoring sockets cannot deliver messages or schedule reconnects after restart", async (t) => {
+  const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  await once(server, "listening");
+  const stream = new ScoringStream(config({ host: "http://127.0.0.1:" + server.address().port }));
+  t.after(() => {
+    stream.stop();
+    for (const client of server.clients) client.terminate();
+    server.close();
+  });
+  let updates = 0, disconnects = 0;
+  stream.on("update", () => updates++);
+  stream.on("disconnected", () => disconnects++);
+  const connected = once(stream, "connected");
+  stream.start();
+  await connected;
+  const old = stream.socket;
+  stream.stop();
+  const reopened = once(stream, "connected");
+  stream.start();
+  old.emit("message", Buffer.from("{}"), false);
+  await reopened;
+  assert.equal(updates, 0);
+  assert.equal(disconnects, 0);
+});
