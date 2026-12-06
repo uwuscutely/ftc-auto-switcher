@@ -344,3 +344,22 @@ test("field status reports raw IDs and scores without adding switch triggers", a
   await engine.receive(message(now + 3, 1));
   assert.deepEqual(cuts, [1]);
 });
+
+test("invalid scoring messages log escaped previews and suppress identical repeats", async () => {
+  let time = 1800000000000;
+  const engine = new Engine(config(), { now: () => time, send: () => assert.fail("Invalid JSON must never switch") });
+  const logs = [];
+  engine.on("log", (line) => logs.push(line));
+  await engine.receive("ping\r\n");
+  await engine.receive("ping\r\n");
+  await engine.receive("");
+  await engine.receive("x".repeat(121));
+  assert.equal(logs.length, 3);
+  assert.match(logs[0], /6 bytes, preview "ping\\r\\n"/);
+  assert.match(logs[1], /0 bytes, preview ""/);
+  assert.ok(logs[2].includes("(truncated)"));
+  assert.ok(!logs[2].includes("x".repeat(121)));
+  time += 60000;
+  await engine.receive("x".repeat(121));
+  assert.equal(logs.length, 4);
+});

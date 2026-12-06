@@ -46,6 +46,8 @@ async function main() {
     assert.equal(await evaluate("document.getElementById('startup').hidden && !document.getElementById('console').inert"),true);
     console.log('READY_MS', Math.round(performance.now()-started)); if(process.env.TIMING_ONLY)return; const field=(key,value)=>evaluate(`(()=>{const e=document.getElementById(${JSON.stringify(key)}); e[${JSON.stringify(typeof value==='boolean'?'checked':'value')}]=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
     const click=k=>evaluate(`document.getElementById('${k}').click()`);
+    assert.equal(await evaluate("document.getElementById('host').value"),'http://10.0.0.10');
+    assert.equal(await evaluate("parseFloat(getComputedStyle(document.querySelector('.field-panel .inside')).paddingTop) > 0"),true);
     await field('host',origin);
     await click('discover');
     await wait(()=>evaluate("document.getElementById('code').value==='SCRIM'"));
@@ -55,6 +57,8 @@ async function main() {
     const [scoring]=await connecting;
     await wait(()=>evaluate("document.getElementById('status').innerText.includes('Scoring Connected')"));
     await wait(()=>evaluate("document.getElementById('progress').position === 1 && document.getElementById('phase').innerText.includes('Listening')"));
+    scoring.send('ping');
+    await wait(()=>evaluate("document.getElementById('log').textContent.includes('4 bytes, preview \"ping\"')"));
     await click('manual0');
     await wait(()=>hits.length===1);
     await wait(()=>evaluate("!document.getElementById('arm').disabled"));

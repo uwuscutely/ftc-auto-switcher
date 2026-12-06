@@ -18,7 +18,7 @@
           <span class="mark"><img src="icons/switch-camera.svg" alt="" /></span>
           <div>
             <h1>FTC Auto Switcher</h1>
-            <span class="version">Camera Control · v1.3.4</span>
+            <span class="version">Camera Control · v1.3.5</span>
           </div>
         </div>
         <strong id="armed">Switching Off</strong>
@@ -40,7 +40,7 @@
               >Scoring URL<input
                 id="host"
                 required
-                placeholder="http://192.168.1.100"
+                placeholder="http://10.0.0.10"
             /></label>
             <div class="event">
               <label
@@ -118,8 +118,10 @@
           </section>
           <section class="panel field-panel">
             <h2>Field Status</h2>
-            <p id="field-empty" role="status">Connect to FTC Live to see field updates.</p>
-            <ul id="field-status" class="field-status" aria-live="polite"></ul>
+            <div class="inside">
+              <p id="field-empty" role="status">Connect to FTC Live to see field updates.</p>
+              <ul id="field-status" class="field-status" aria-live="polite"></ul>
+            </div>
           </section>
           <section class="panel activity">
             <h2><img src="icons/activity.svg" alt="" />Activity Log</h2>

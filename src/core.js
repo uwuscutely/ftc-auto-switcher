@@ -3,7 +3,7 @@ const { EventEmitter } = require("node:events");
 const http = require("node:http");
 const https = require("node:https");
 const defaults = {
-  host: "http://192.168.1.100",
+  host: "http://10.0.0.10",
   code: "",
   mode: "monitor",
   atem: "192.168.1.240",
@@ -167,7 +167,14 @@ class Engine extends EventEmitter {
     try {
       m = JSON.parse(raw);
     } catch {
-      this.log("Ignored invalid JSON");
+      const length = Buffer.byteLength(raw, "utf8");
+      const preview = JSON.stringify(raw.slice(0, 120));
+      const summary = length + " bytes, preview " + preview + (raw.length > 120 ? " (truncated)" : "");
+      const now = this.now();
+      if (this.invalidJson?.summary !== summary || now - this.invalidJson.time >= 60000) {
+        this.invalidJson = { summary, time: now };
+        this.log("Ignored invalid JSON from FTC Live (" + summary + ")");
+      }
       return;
     }
     if (!m || !fieldEvents.has(m.updateType)) return;
