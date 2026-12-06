@@ -424,3 +424,61 @@ test("an ambiguous load, canceled load, or late post cannot steer away from the 
   await engine.receive(message(++now, 2, "MATCH_POST", 13));
   assert.deepEqual(cuts, [1, 2]);
 });
+
+test("three uninterrupted minutes cue the loaded field once without waiting for results", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1800000000000 });
+  const cuts = [];
+  const engine = new Engine(config(), { send: async (_, field) => cuts.push(field.input) });
+  engine.connected = true;
+  engine.arm();
+  t.mock.timers.tick(1);
+  await engine.receive(message(Date.now(), 1, "MATCH_START", 12));
+  t.mock.timers.tick(10);
+  await engine.receive(message(Date.now(), 2, "MATCH_LOAD", 13));
+  t.mock.timers.tick(179989);
+  assert.deepEqual(cuts, [1]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(cuts, [1, 2]);
+  await new Promise(setImmediate);
+  t.mock.timers.tick(1);
+  await engine.receive(message(Date.now(), 1, "MATCH_POST", 12));
+  assert.deepEqual(cuts, [1, 2]);
+});
+
+test("an abort cancels the old timer and a new start gets a full three minutes", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1800000000000 });
+  const cuts = [];
+  const engine = new Engine(config(), { send: async (_, field) => cuts.push(field.input) });
+  engine.connected = true;
+  engine.arm();
+  t.mock.timers.tick(1);
+  await engine.receive(message(Date.now(), 1, "MATCH_START", 12));
+  t.mock.timers.tick(100);
+  await engine.receive(message(Date.now(), 1, "MATCH_ABORT", 12));
+  t.mock.timers.tick(100);
+  await engine.receive(message(Date.now(), 2, "MATCH_START", 13));
+  t.mock.timers.tick(100);
+  await engine.receive(message(Date.now(), 1, "MATCH_LOAD", 14));
+  t.mock.timers.tick(179900 - 1);
+  assert.deepEqual(cuts, [1, 2]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(cuts, [1, 2, 1]);
+});
+
+test("a posted result that cues immediately cancels the three-minute fallback", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1800000000000 });
+  const logs = [];
+  const engine = new Engine(config(), { send: async () => {} });
+  engine.on("log", (line) => logs.push(line));
+  engine.connected = true;
+  engine.arm();
+  t.mock.timers.tick(1);
+  await engine.receive(message(Date.now(), 1, "MATCH_START", 12));
+  t.mock.timers.tick(1);
+  await engine.receive(message(Date.now(), 2, "MATCH_LOAD", 13));
+  t.mock.timers.tick(1);
+  await engine.receive(message(Date.now(), 1, "MATCH_POST", 12));
+  t.mock.timers.tick(180000);
+  assert.equal(logs.filter((line) => line.startsWith("NEXT MATCH confirmed")).length, 1);
+  assert.equal(logs.some((line) => line.startsWith("Three minutes")), false);
+});

@@ -1,6 +1,6 @@
 # FTC Auto Switcher
 
-FTC Auto Switcher changes field cameras on FTC Live match starts and can cue the next loaded field after results are posted. It runs on the Windows x64 OBS PC and supports Blackmagic ATEM over USB or Ethernet, Bitfocus Companion, and a Monitor Only mode for rehearsal.
+FTC Auto Switcher changes field cameras on FTC Live match starts and can cue the next loaded field after results are posted or three minutes after a match starts. It runs on the Windows x64 OBS PC and supports Blackmagic ATEM over USB or Ethernet, Bitfocus Companion, and a Monitor Only mode for rehearsal.
 
 ## Download
 

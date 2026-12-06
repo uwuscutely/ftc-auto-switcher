@@ -91,7 +91,7 @@ function display() {
   el("arm").hidden = !!current.armed;
   el("disarm").hidden = !current.armed;
   el("reason").textContent = current.armed
-    ? "Match starts select their field camera. A posted result cues the next loaded field."
+    ? "Match starts select their field camera. A posted result or three minutes since start cues the next loaded field."
     : dirty
       ? "Save your settings to use this configuration."
       : mode === "monitor"

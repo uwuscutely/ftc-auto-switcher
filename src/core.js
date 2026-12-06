@@ -124,6 +124,8 @@ const fieldPayloads = new Set([
   "ApiV2UpdateMatchResultsPayload",
 ]);
 
+const preparationDelay = 180000;
+
 function sameMatch(a, b) {
   return a?.field === b.field && a.number === b.number &&
     (!a.shortName || !b.shortName || a.shortName === b.shortName);
@@ -173,14 +175,21 @@ class Engine extends EventEmitter {
     this.log("Switching On: waiting for the next match start");
   }
   clearPreparation() {
+    clearTimeout(this.preparationTimer);
     this.activeMatch = undefined;
-    this.postedMatchAt = undefined;
+    this.preparationReadyAt = undefined;
     this.loaded.clear();
     this.fieldCueTime.clear();
   }
 
+  async allowPreparation(timestamp) {
+    clearTimeout(this.preparationTimer);
+    this.preparationReadyAt = timestamp;
+    await this.prepareNext(timestamp);
+  }
+
   async prepareNext(triggerTime) {
-    if (this.postedMatchAt === undefined) return;
+    if (this.preparationReadyAt === undefined) return;
     if (this.loaded.size !== 1) {
       this.log(this.loaded.size ? "NEXT MATCH waiting: multiple fields are loaded" :
         "NEXT MATCH waiting: no next field loaded");
@@ -189,7 +198,7 @@ class Engine extends EventEmitter {
     const next = this.loaded.values().next().value;
     const previous = this.activeMatch;
     this.activeMatch = undefined;
-    this.postedMatchAt = undefined;
+    this.preparationReadyAt = undefined;
     if (next.field === previous.field) {
       this.log("NEXT MATCH uses the same field: " + next.mapping.label);
       return;
@@ -225,9 +234,8 @@ class Engine extends EventEmitter {
     const { field } = payload;
     if (type === "MATCH_POST") {
       if (!sameMatch(this.activeMatch, payload) || timestamp < this.activeMatch.startedAt ||
-          this.postedMatchAt !== undefined) return;
-      this.postedMatchAt = timestamp;
-      await this.prepareNext(timestamp);
+          this.preparationReadyAt !== undefined) return;
+      await this.allowPreparation(timestamp);
       return;
     }
     if (type !== "MATCH_LOAD" && type !== "MATCH_ABORT") return;
@@ -238,8 +246,9 @@ class Engine extends EventEmitter {
     if (type === "MATCH_ABORT") {
       if (sameMatch(this.loaded.get(field), payload)) this.loaded.delete(field);
       if (sameMatch(this.activeMatch, payload)) {
+        clearTimeout(this.preparationTimer);
         this.activeMatch = undefined;
-        this.postedMatchAt = undefined;
+        this.preparationReadyAt = undefined;
       } else {
         await this.prepareNext(timestamp);
       }
@@ -340,8 +349,18 @@ class Engine extends EventEmitter {
       this.disarm("Overlapping command; event dropped");
       return;
     }
-    this.activeMatch = { ...p, startedAt: m.updateTime };
-    this.postedMatchAt = undefined;
+    clearTimeout(this.preparationTimer);
+    const active = this.activeMatch = { ...p, startedAt: m.updateTime };
+    this.preparationReadyAt = undefined;
+    const deadline = m.updateTime + preparationDelay;
+    this.preparationTimer = setTimeout(() => {
+      if (!this.armed || !this.connected || this.activeMatch !== active) return;
+      this.log("Three minutes since start; preparing the next field");
+      this.allowPreparation(deadline).catch((error) => {
+        this.disarm("Next-match timer failed: " + error.message);
+      });
+    }, Math.max(0, deadline - this.now()));
+    this.preparationTimer.unref?.();
     if (m.updateTime >= (this.fieldCueTime.get(p.field) || 0)) {
       this.fieldCueTime.set(p.field, m.updateTime);
       this.loaded.delete(p.field);
