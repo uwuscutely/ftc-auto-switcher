@@ -1,0 +1,187 @@
+"use strict";
+const el = (id) => document.getElementById(id);
+const names = ["host", "code", "mode", "atem", "companion"];
+let saved,
+  current = {},
+  program,
+  pending = false,
+  dirty = false;
+for (let index = 0; index < 2; index++) {
+  for (const [key, title] of [
+    ["raw", "Raw Field ID"],
+    ["input", "HDMI"],
+    ["page", "Page"],
+    ["row", "Row"],
+    ["column", "Column"],
+  ]) {
+    const label = document.createElement("label");
+    label.textContent = title;
+    const input = document.createElement(key === "input" ? "select" : "input");
+    input.id = key + index;
+    if (key === "input")
+      for (let n = 1; n <= 4; n++) input.add(new Option(String(n), String(n)));
+    else {
+      input.type = "number";
+      input.required = true;
+      input.step = "1";
+    }
+    label.append(input);
+    el("map" + index).append(label);
+  }
+}
+function value() {
+  const data = Object.fromEntries(names.map((k) => [k, el(k).value.trim()]));
+  data.verified = el("verified").checked;
+  data.fields = [0, 1].map((i) => ({
+    label: "Field " + (i + 1),
+    ...Object.fromEntries(
+      ["raw", "input", "page", "row", "column"].map((k) => [
+        k,
+        el(k + i).value === "" ? null : Number(el(k + i).value),
+      ]),
+    ),
+  }));
+  return data;
+}
+function display() {
+  const mode = el("mode").value;
+  el("atem-box").hidden = mode !== "atem";
+  el("companion-box").hidden = mode !== "companion";
+  for (let i = 0; i < 2; i++) {
+    el("input" + i).parentElement.hidden = mode === "companion";
+    for (const key of ["page", "row", "column"])
+      el(key + i).parentElement.hidden = mode !== "companion";
+  }
+  el("armed").textContent = current.armed ? "ARMED" : "DISARMED";
+  el("armed").classList.toggle("live", Boolean(current.armed));
+  el("status").textContent = [
+    current.scoring ? "Scoring Connected" : "Scoring Offline",
+    current.mode === "atem"
+      ? current.output
+        ? "ATEM Connected" +
+          (program == null ? "" : " · Program Input " + program)
+        : "ATEM Offline"
+      : current.mode === "companion"
+        ? "Companion · Check with Manual Tests"
+        : "Monitor Only",
+    dirty ? "Unsaved Settings" : "",
+  ]
+    .filter(Boolean)
+    .join("  /  ");
+  el("arm").disabled =
+    pending ||
+    dirty ||
+    current.armed ||
+    !current.scoring ||
+    !current.output ||
+    !saved?.verified;
+  for (let i = 0; i < 2; i++) {
+    el("manual" + i).disabled =
+      pending || dirty || !saved || (saved.mode !== "monitor" && !current.output);
+    el("manual" + i).textContent =
+      (saved?.mode === "monitor" ? "Simulate" : "Cut to") + " Field " + (i + 1);
+  }
+  el("discover").disabled = pending;
+  el("connect").disabled = pending || !saved;
+  el("disconnect").disabled = pending;
+}
+async function action(kind, data) {
+  const result = await window.ftc.action(kind, data);
+  if (!result.ok) throw Error(result.error);
+  return result;
+}
+async function run(fn) {
+  if (pending) return;
+  pending = true;
+  el("message").textContent = "";
+  display();
+  try {
+    await fn();
+  } catch (error) {
+    el("message").textContent = error.message;
+  } finally {
+    pending = false;
+    display();
+  }
+}
+window.ftc.on("status", (s) => {
+  current = s;
+  if (!s.output) program = undefined;
+  display();
+});
+window.ftc.on("program", (n) => {
+  program = n;
+  display();
+});
+const lines = [];
+let logFramePending = false;
+window.ftc.on("log", (line) => {
+  lines.push(line);
+  if (lines.length > 250) lines.shift();
+  if (logFramePending) return;
+  logFramePending = true;
+  requestAnimationFrame(() => {
+    logFramePending = false;
+    el("log").textContent = lines.join("\n");
+    el("log").scrollTop = el("log").scrollHeight;
+  });
+});
+el("settings").addEventListener("submit", (e) => e.preventDefault());
+el("settings").addEventListener("input", (e) => {
+  if (["host", "code", "raw0", "raw1"].includes(e.target.id))
+    el("verified").checked = false;
+  if (!dirty && current.armed)
+    action("disarm").catch((err) => {
+      el("message").textContent = err.message;
+    });
+  dirty = true;
+  display();
+});
+el("discover").onclick = () =>
+  run(async () => {
+    const { events } = await action("discover", el("host").value.trim());
+    el("events").replaceChildren(
+      ...events.map((code) => new Option(code, code)),
+    );
+    if (events.length === 1 && !el("code").value) {
+      el("code").value = events[0];
+      el("code").dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    el("message").textContent = events.length
+      ? "Found " +
+        events.length +
+        " event code(s). Choose one in the Event Code box."
+      : "No events returned. Enter a code manually if known.";
+    el("code").focus();
+  });
+el("connect").onclick = () =>
+  run(async () => {
+    const previous = value();
+    if (dirty) {
+      await action("save", previous);
+      saved = previous;
+      dirty = JSON.stringify(value()) !== JSON.stringify(previous);
+    }
+    if (!dirty) await action("connect");
+  });
+el("disconnect").onclick = () => run(() => action("disconnect"));
+el("arm").onclick = () => run(() => action("arm"));
+el("disarm").onclick = () =>
+  action("disarm").catch((e) => {
+    el("message").textContent = e.message;
+  });
+for (let i = 0; i < 2; i++)
+  el("manual" + i).onclick = () => run(() => action("manual", i));
+run(async () => {
+  const { config, dataPath, state } = await action("load");
+  current = state;
+  saved = config;
+  current.mode = config.mode;
+  for (const name of names) el(name).value = config[name];
+  el("verified").checked = config.verified;
+  config.fields.forEach((f, i) => {
+    for (const key of ["raw", "input", "page", "row", "column"])
+      el(key + i).value = f[key];
+  });
+  el("path").textContent = dataPath;
+});

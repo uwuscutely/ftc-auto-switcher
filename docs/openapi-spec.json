@@ -1,0 +1,246 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FTC Live Scoring System API",
+    "version": "v1",
+    "description": "FTC Live Scoring System public API. This API may be used by 3rd party developers to create applications and services using the data stored by the local FTC Live Server.\n<h3>Guidelines</h3>\nApplications may run on any computer that is on the same network as the scoring system. Applications that are co-hosted on the scoring computer should not attempt to reach into the scoring system's databases directly. It's assumed that the primary purpose of a 3rd party application is to publish match data to a cloud server. Care should be taken to ensure that the scorekeeping computer is on a secure network. If using live scoring, an isolated 5Ghz network for the scoring server and tablet trackers is preferred. Event participants must not have access to this network even as the computer running the 3rd party application has access to the broader internet. Applications should be sensitive to how often they poll for data. Please remember that third party applications are by their very nature accessories to the critical functions of scoring an event. No 3rd party application should ever be the source of performance issues with FTCLive. To that end, when polling for match results, it's not going to matter if the application gets the results many multiples of seconds after they've been committed to the database. Poll too fast and FTCLive reserves the right to blackball an application by returning HTTP Status 429 for all requests.\n<h4>Rate Limiting</h4>\nThe scoring system implements rate limiting to safe-guard the primary mission of the scoring system to support the event. Before the system has loaded any match for play, the rate limit is more generous and allows for 1200 requests per 5 minute period, per event. Routes that do not access a specific event are pooled together. Once a match has been loaded for play, the rate drops to 30 requests per 5 minute period per event. This limit is applied across all access from any application, so multiple applications may cause each other to go over the limit. Applications that require faster access or believe that they are being starved by another application may request an API key using the `/api/v1/keyrequest/` route. See the route details for more information.\n<h3>Rankings</h3>\nApplications must not generate their own rankings from match data without explicitly labelling them as not event official. The easiest to reach rankings, if not the only rankings available, should only be populated from the rankings resource described below.\n<h3>API Syntax</h3>\nThe FTCLive API uses a RESTful architecture to define a set of URIs operating over the GET method. POST, PUT, and DELETE are not supported. 3rd party applications may not modify the FTClive database. 3rd party applications should be sensitive to how often they query the server. To keep the API surface as simple as possible a \"Nouns are good; verbs are bad\" approach is defined. Given that access to the underlying database is read only, GET is implied. For any given resource the resource without parameters returns an array of all elements, the resource with a parameter returns a detailed description of the element. To reduce the total number of resources, all resources that operate over a collection of data are defined as plural even when selecting only one element in a collection. All public api resources paths begin with `/api/`. All paths must have a trailing forward slash. All query responses are json formatted text.\n",
+    "contact": {
+      "name": "FIRST",
+      "url": "https://github.com/FIRST-Tech-Challenge/scorekeeper/issues"
+    }
+  },
+  "paths": {
+    "/api/v1/events/": {
+      "get": {
+        "tags": [
+          "API v1"
+        ],
+        "summary": "Gets list of events",
+        "description": "A list of all event codes that this instance of the FTCLive server knows about.",
+        "operationId": "GetEvents",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiV1EventList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/stream/": {
+      "get": {
+        "tags": [
+          "API v2 (socket)"
+        ],
+        "summary": "(Websocket Only) Match Event Stream",
+        "description": "Connects a websocket to listen for match events. Events come as messages on the socket in near-real-time\nto when they occur. Each event has a timestamp in millis. Notable events are MATCH_LOAD, MATCH_START,\nMATCH_COMMIT, MATCH_POST, and MATCH_ABORT. The message only contains minimal data about the match\ninvolved. ApiV1 HTTP endpoints can be hit to get more details about the match.\nNote: The Swagger 'Try it out' feature does not support Websockets.\n",
+        "operationId": "MatchEventStream",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "description": "The event code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiV2Update"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiV1EventList": {
+        "type": "object",
+        "properties": {
+          "eventCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ApiV2Update": {
+        "type": "object",
+        "properties": {
+          "updateTime": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updateType": {
+            "$ref": "#/components/schemas/ApiV2UpdateType"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/ApiV2UpdatePayload"
+          }
+        },
+        "required": [
+          "updateTime"
+        ]
+      },
+      "ApiV2UpdateType": {
+        "type": "string",
+        "enum": [
+          "MATCH_LOAD",
+          "MATCH_START",
+          "MATCH_ABORT",
+          "MATCH_COMMIT",
+          "MATCH_POST",
+          "SHOW_PREVIEW",
+          "SHOW_MATCH",
+          "INIT_SUBMITTED"
+        ]
+      },
+      "ApiV2UpdatePayload": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ApiV2UpdateMatchPayload"
+          },
+          {
+            "$ref": "#/components/schemas/ApiV2UpdateMatchInitPayload"
+          },
+          {
+            "$ref": "#/components/schemas/ApiV2UpdateMatchResultsPayload"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "ApiV2UpdateMatchPayload": "#/components/schemas/ApiV2UpdateMatchPayload",
+            "ApiV2UpdateMatchInitPayload": "#/components/schemas/ApiV2UpdateMatchInitPayload",
+            "ApiV2UpdateMatchResultsPayload": "#/components/schemas/ApiV2UpdateMatchResultsPayload"
+          }
+        }
+      },
+      "ApiV2UpdateMatchPayload": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shortName": {
+            "type": "string"
+          },
+          "field": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "number",
+          "field"
+        ]
+      },
+      "ApiV2UpdateMatchInitPayload": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shortName": {
+            "type": "string"
+          },
+          "field": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "red1": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "red2": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blue1": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blue2": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "number",
+          "field",
+          "red1",
+          "red2",
+          "blue1",
+          "blue2"
+        ]
+      },
+      "ApiV2UpdateMatchResultsPayload": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shortName": {
+            "type": "string"
+          },
+          "field": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "redScore": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blueScore": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "winner": {
+            "$ref": "#/components/schemas/MatchWinner"
+          }
+        },
+        "required": [
+          "number",
+          "field",
+          "redScore",
+          "blueScore"
+        ]
+      },
+      "MatchWinner": {
+        "type": "string",
+        "enum": [
+          "RED",
+          "BLUE",
+          "TIE"
+        ]
+      }
+    }
+  }
+}

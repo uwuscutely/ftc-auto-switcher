@@ -1,0 +1,99 @@
+'use strict';
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const { once } = require('node:events');
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+const { WebSocketServer } = require('ws');
+const delay = ms => new Promise(r=>setTimeout(r,ms));
+async function wait(fn) {
+  for(let i=0;i<160;i++){try {const v=await fn(); if(v) return v;}catch{} await delay(125);}
+  throw Error('Timed out waiting for '+fn.toString());
+}
+async function main() {
+  const args = process.argv.slice(2);
+  const app = path.resolve(args.shift());
+  const hits = [];
+  const httpServer = http.createServer((req,res)=>{
+    if(req.url==='/api/v1/events/')return res.end(JSON.stringify({eventCodes:['SCRIM']}));
+    hits.push(req.method+' '+req.url);
+    res.end('ok');
+  });
+  const ws = new WebSocketServer({server:httpServer,path:'/api/v2/stream/'});
+  httpServer.listen(0,'127.0.0.1');await once(httpServer,'listening');
+  const origin='http://127.0.0.1:'+httpServer.address().port;
+  const free=http.createServer();free.listen(0,'127.0.0.1');await once(free,'listening');
+  const port=free.address().port;await new Promise(ok=>free.close(ok));
+  const started=performance.now(); const appProcess=spawn(app,[...args,'--remote-debugging-address=127.0.0.1','--remote-debugging-port='+port,
+    '--user-data-dir='+path.resolve('work','smoke-profile')],{windowsHide:true,stdio:['ignore','pipe','pipe']});
+  appProcess.stderr.on('data',d=>process.stderr.write(d));
+  let debug;
+  try {
+    const page=await wait(async()=> (await (await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(p=>p.url.includes('index.html')));
+    debug=new WebSocket(page.webSocketDebuggerUrl);
+    await once(debug,'open');
+    let id=0;
+    async function evaluate(expression) {
+      const token=++id;
+      const reply=new Promise((resolve,reject)=>{
+        const listener=({data})=>{const reply=JSON.parse(data);if(reply.id!==token)return;debug.removeEventListener('message',listener);if(reply.error||reply.result.exceptionDetails)reject(Error(JSON.stringify(reply)));else resolve(reply.result.result.value);};
+        debug.addEventListener('message',listener);
+      });
+      debug.send(JSON.stringify({id:token,method:'Runtime.evaluate',params:{expression,awaitPromise:true,returnByValue:true}}));
+      return reply;
+    }
+    await wait(()=>evaluate("!document.getElementById('connect').disabled && document.getElementById('armed').innerText==='DISARMED'"));
+    console.log('READY_MS', Math.round(performance.now()-started)); if(process.env.TIMING_ONLY)return; const field=(key,value)=>evaluate(`(()=>{const e=document.getElementById(${JSON.stringify(key)}); e[${JSON.stringify(typeof value==='boolean'?'checked':'value')}]=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
+    const click=k=>evaluate(`document.getElementById('${k}').click()`);
+    await field('host',origin);
+    await click('discover');
+    await wait(()=>evaluate("document.getElementById('code').value==='SCRIM'"));
+    await field('mode','companion');await field('companion',origin);await field('verified',true);
+    const connecting=once(ws,'connection');
+    await click('connect');
+    const [scoring]=await connecting;
+    await wait(()=>evaluate("document.getElementById('status').innerText.includes('Scoring Connected')"));
+    await click('manual0');
+    await wait(()=>hits.length===1);
+    await wait(()=>evaluate("!document.getElementById('arm').disabled"));
+    await click('arm');
+    await wait(()=>evaluate("document.getElementById('armed').innerText==='ARMED'"));
+    await delay(15);
+    const frame=JSON.stringify({updateType:'MATCH_START',updateTime:Date.now(),payload:{type:'ApiV2UpdateMatchPayload',field:2,number:12,shortName:'Q12'}});
+    scoring.send(frame);scoring.send(frame);
+    await wait(()=>hits.length===2);
+    await wait(()=>evaluate("document.getElementById('log').innerText.includes('AUTO confirmed')"));
+    assert.deepEqual(hits,['POST /api/location/1/0/0/press','POST /api/location/1/0/1/press']);
+    await click('disarm');
+    await wait(()=>evaluate("document.getElementById('armed').innerText==='DISARMED'"));
+    await click('disconnect');
+    await wait(()=>evaluate("document.getElementById('manual0').disabled"));
+    const refused=await evaluate("window.ftc.action('manual',0)");
+    assert.equal(refused.ok,false);
+    assert.equal(hits.length,2);
+    console.log('Disconnected manual cut refused by UI and controller.');
+    await wait(()=>evaluate("!document.getElementById('connect').disabled"));
+    await field('mode','atem');
+    await field('atem','127.0.0.1');
+    await click('connect');
+    await wait(()=>evaluate("document.getElementById('status').innerText.includes('ATEM Offline') && document.getElementById('status').innerText.includes('Scoring Connected')"));
+    assert.equal(await evaluate("document.getElementById('arm').disabled"),true);
+    await click('disconnect');
+    await wait(()=>evaluate("!document.getElementById('connect').disabled && document.getElementById('status').innerText.includes('Scoring Offline')"));
+    console.log('Direct ATEM driver loaded, stayed disarmed with no hardware, and disconnected.');
+    console.log('Desktop UI smoke passed: discovery, settings, manual Companion press, arm, automatic press, duplicate suppression, disarm.');
+  } finally {
+    if(debug?.readyState===WebSocket.OPEN) {
+      debug.send(JSON.stringify({id:1000,method:'Browser.close'}));
+      debug.close();
+    }
+    for(const client of ws.clients) client.terminate();
+    ws.close(); httpServer.close();
+    await Promise.race([once(appProcess,'exit'),delay(4000)]);
+    if(appProcess.exitCode===null) {
+      const kill=spawn('taskkill.exe',['/PID',String(appProcess.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'});
+      await once(kill,'exit');
+    }
+  }
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

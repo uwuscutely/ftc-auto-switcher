@@ -1,0 +1,305 @@
+"use strict";
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Tray,
+  Menu,
+  nativeImage,
+} = require("electron");
+const fs = require("node:fs"),
+  path = require("node:path");
+const { defaults, validate, discover, press, Engine } = require("./core");
+
+
+let win,
+  tray,
+  engine,
+  socket,
+  atem,
+  transition = false,
+  quitting = false,
+  outputReady = false;
+const root = () =>
+  path.join(
+    process.env.PORTABLE_EXECUTABLE_DIR || (app.isPackaged ? path.dirname(process.execPath) : app.getPath("userData")),
+    "FTC-AutoSwitcher-data",
+  );
+function trayIcon(armed) {
+  const size = 16;
+  const pixels = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if ((x - 7.5) ** 2 + (y - 7.5) ** 2 > 49) continue;
+      const color = armed ? [91, 77, 245, 255] : [188, 194, 135, 255];
+      pixels.set(color, (y * size + x) * 4);
+    }
+  }
+  return nativeImage.createFromBitmap(pixels, { width: size, height: size });
+}
+let trayArmed = false;
+function write(name, value) {
+  fs.mkdirSync(root(), { recursive: true });
+  const p = path.join(root(), name);
+  fs.writeFileSync(p + ".tmp", JSON.stringify(value, null, 2));
+  fs.renameSync(p + ".tmp", p);
+}
+function read(name, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(root(), name), "utf8"));
+  } catch (e) {
+    if (e.code !== "ENOENT") throw e;
+    return structuredClone(fallback);
+  }
+}
+function log(s) {
+  const line = new Date().toISOString() + " " + s;
+  win?.webContents.send("log", line);
+  try {
+    fs.mkdirSync(root(), { recursive: true });
+    const p = path.join(root(), "activity.log");
+    if (fs.existsSync(p) && fs.statSync(p).size > 2e6)
+      fs.renameSync(p, path.join(root(), "activity.previous.log"));
+    fs.appendFileSync(p, line + "\n");
+  } catch (error) {
+    if (engine) engine.armed = false;
+    win?.webContents.send("log", "Cannot write activity log: " + error.message);
+  }
+  status();
+}
+let lastStatus;
+function status() {
+  const armed = !!engine?.armed;
+  if (tray && armed !== trayArmed) {
+    trayArmed = armed;
+    tray.setImage(trayIcon(armed));
+    tray.setToolTip("FTC Auto Switcher · " + (armed ? "Armed" : "Disarmed"));
+  }
+  const state = {
+    armed,
+    scoring: !!engine?.connected,
+    output: outputReady,
+    mode: engine?.c.mode,
+  };
+  const signature = JSON.stringify(state);
+  if (signature !== lastStatus) win?.webContents.send("status", state);
+  lastStatus = signature;
+}
+async function stop() {
+  if (engine) {
+    engine.connected = false;
+    engine.disarm("Connection stopped");
+  }
+  socket?.stop();
+  socket = null;
+  const old = atem;
+  atem = null;
+  outputReady = false;
+  if (old) await old.destroy();
+  status();
+}
+function connectScoring() {
+  const { ScoringStream } = require("./scoring");
+  const stream = (socket = new ScoringStream(engine.c));
+  stream.on("connected", () => {
+    engine.connected = true;
+    engine.disarm("Scoring connected. Arm when ready.");
+  });
+  stream.on("disconnected", (delay) => {
+    engine.connected = false;
+    engine.disarm("Scoring lost");
+    log("Reconnect in " + delay + " ms");
+  });
+  stream.on("notice", (message) => log("Scoring: " + message));
+  stream.on("update", (data) =>
+    engine.receive(data).catch((error) => log(error.message)),
+  );
+  stream.start();
+}
+async function start() {
+  await stop();
+  if (!engine.c.code.trim()) throw Error("Select or enter an event code");
+  if (engine.c.mode === "atem") {
+    const { Atem } = require("atem-connection");
+    const a = (atem = new Atem({
+      disableMultithreaded: true,
+      maxReconnectDelay: 30000,
+      disableExitHandlers: true,
+    }));
+    a.on("connected", () => {
+      if (a !== atem) return;
+      outputReady = true;
+      log("ATEM connected; re-arm when ready");
+      win?.webContents.send("program", a.state?.video?.mixEffects?.[0]?.programInput);
+    });
+    a.on("disconnected", () => {
+      if (a !== atem) return;
+      outputReady = false;
+      engine.disarm("ATEM disconnected");
+    });
+    a.on("error", (e) => {
+      if (a === atem) log("ATEM: " + e);
+    });
+    let lastProgram;
+    a.on("stateChanged", (s) => {
+      const input = s.video?.mixEffects?.[0]?.programInput;
+      if (input === lastProgram) return;
+      lastProgram = input;
+      if (a === atem)
+        win?.webContents.send(
+          "program",
+          s.video?.mixEffects?.[0]?.programInput,
+        );
+    });
+    a.connect(engine.c.atem).catch((e) => log("ATEM connect: " + e.message));
+  } else {
+    outputReady = engine.c.mode === "companion";
+    log(
+      engine.c.mode === "companion"
+        ? "Companion ready to attempt HTTP; use manual tests to verify"
+        : "Monitor only",
+    );
+  }
+  connectScoring();
+}
+async function send(c, f) {
+  if (c.mode === "companion") return press(c, f);
+  if (c.mode === "atem") {
+    if (!atem || !outputReady) throw Error("ATEM not connected");
+    let t;
+    try {
+      await Promise.race([
+        atem.changeProgramInput(f.input, 0),
+        new Promise((_, reject) => {
+          t = setTimeout(
+            () => reject(Error("ATEM acknowledgement timeout")),
+            3000,
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(t);
+    }
+    return;
+  }
+  throw Error("Output disabled");
+}
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on("second-instance", () => {
+  win?.show();
+  win?.focus();
+});
+app.whenReady().then(() => {
+  let c, ledger, loadError;
+  try {
+    c = validate(read("config.json", defaults));
+    ledger = read("replay.json", {});
+    if (!ledger || Array.isArray(ledger) || typeof ledger !== "object" ||
+        !Object.values(ledger).every(Number.isSafeInteger)) {
+      throw Error("Invalid replay state");
+    }
+  } catch (e) {
+    c = structuredClone(defaults);
+    ledger = {};
+    loadError = e.message;
+  }
+  engine = new Engine(c, {
+    send,
+    ledger,
+    persist: (v) => write("replay.json", v),
+  });
+  engine.on("log", log);
+  win = new BrowserWindow({
+    width: 1050,
+    height: 880,
+    minWidth: 850,
+    minHeight: 650,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  win.setMenuBarVisibility(false);
+  win.webContents.once("did-finish-load", () => {
+    if (loadError)
+      log("Settings could not be loaded. Defaults applied: " + loadError);
+  });
+  win.loadFile(path.join(__dirname, "index.html"));
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (e) => e.preventDefault());
+  win.on("close", (e) => {
+    if (!quitting) {
+      e.preventDefault();
+      win.hide();
+    }
+  });
+  tray = new Tray(trayIcon(false));
+  tray.setToolTip("FTC Auto Switcher · Disarmed");
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "Open", click: () => win.show() },
+      { label: "Disarm", click: () => engine.disarm("Tray") },
+      { label: "Quit", click: () => app.quit() },
+    ]),
+  );
+  tray.on("double-click", () => win.show());
+  ipcMain.handle("action", async (_e, kind, arg) => {
+    const changesConnection = ["save", "connect", "disconnect"].includes(kind);
+    if (kind !== "disarm" && (transition || (changesConnection && engine.busy)))
+      return { ok: false, error: "Wait for the current operation" };
+    if (changesConnection) transition = true;
+    try {
+      switch (kind) {
+        case "load":
+          return { ok: true, config: engine.c, dataPath: root(), state: { armed: engine.armed, scoring: engine.connected, output: outputReady, mode: engine.c.mode } };
+        case "save": {
+          const next = validate(arg);
+          if (engine.busy) throw Error("Wait for current command");
+          await stop();
+          write("config.json", next);
+          engine.c = next;
+          log("Configuration saved; connect and arm explicitly");
+          break;
+        }
+        case "discover":
+          return { ok: true, events: await discover({ host: arg }) };
+        case "connect":
+          await start();
+          break;
+        case "disconnect":
+          await stop();
+          break;
+        case "arm":
+          if (!outputReady) throw Error("Output not ready");
+          engine.arm();
+          break;
+        case "disarm":
+          engine.disarm();
+          break;
+        case "manual":
+          if (engine.c.mode !== "monitor" && !outputReady) throw Error("Connect the output before a manual cut");
+          await engine.manual(arg);
+          break;
+        default:
+          throw Error("Unknown action");
+      }
+      status();
+      return { ok: true };
+    } catch (e) {
+      log("ERROR: " + e.message);
+      return { ok: false, error: e.message };
+    } finally {
+      if (changesConnection) transition = false;
+    }
+  });
+});
+app.on("before-quit", (e) => {
+  if (!quitting) {
+    e.preventDefault();
+    quitting = true;
+    stop().catch((e) => log("Shutdown: " + e.message)).finally(() => app.quit());
+  }
+});
+app.on("window-all-closed", () => {});

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'"
+    />
+    <title>FTC Auto Switcher</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="renderer.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>FTC Auto Switcher</h1>
+          <p>Two Fields · One Program Feed</p>
+        </div>
+        <strong id="armed">DISARMED</strong>
+      </header>
+      <div class="status" id="status" role="status">Scoring Offline</div>
+      <form id="settings">
+        <section>
+          <h2>FTC Live</h2>
+          <div class="grid">
+            <label
+              >Scoring URL<input
+                id="host"
+                required
+                placeholder="http://192.168.1.100" /></label
+            ><label
+              >Event Code<input id="code" list="events" /><datalist
+                id="events"
+              ></datalist></label
+            ><button type="button" id="discover">Find Events</button>
+          </div>
+        </section>
+        <section>
+          <h2>Output</h2>
+          <div class="grid">
+            <label
+              >Mode<select id="mode">
+                <option value="monitor">Monitor Only</option>
+                <option value="atem">Direct ATEM</option>
+                <option value="companion">Bitfocus Companion</option>
+              </select></label
+            ><label id="atem-box">ATEM Ethernet IP<input id="atem" /></label
+            ><label id="companion-box"
+              >Companion URL<input id="companion"
+            /></label>
+          </div>
+          <div class="fields">
+            <fieldset>
+              <legend>Field 1 Camera</legend>
+              <div id="map0" class="mapping"></div>
+            </fieldset>
+            <fieldset>
+              <legend>Field 2 Camera</legend>
+              <div id="map1" class="mapping"></div>
+            </fieldset>
+          </div>
+          <label class="verify"
+            ><input id="verified" type="checkbox" /> Both Raw Field IDs and Scoring Clock Verified in Monitor Mode</label
+          >
+        </section>
+      </form>
+      <div class="actions">
+        <button id="connect" class="primary">Save &amp; Connect</button
+        ><button id="disconnect">Disconnect</button
+        ><button id="arm" class="primary">Arm Automation</button
+        ><button id="disarm" class="danger">Disarm</button>
+      </div>
+      <div class="actions">
+        <button id="manual0">Test Field 1</button
+        ><button id="manual1">Test Field 2</button
+        ><span id="manual-help"
+          >Tests use the saved mapping and disarm automation.</span
+        >
+      </div>
+      <section>
+        <h2>Activity</h2>
+        <div id="message" role="status"></div>
+        <pre id="log" tabindex="0" aria-label="Activity Log"></pre>
+        <p id="path"></p>
+      </section>
+    </main>
+  </body>
+</html>

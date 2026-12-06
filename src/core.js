@@ -1,0 +1,241 @@
+"use strict";
+const { EventEmitter } = require("node:events");
+const http = require("node:http");
+const https = require("node:https");
+const defaults = {
+  host: "http://192.168.1.100",
+  code: "",
+  mode: "monitor",
+  atem: "192.168.1.240",
+  companion: "http://127.0.0.1:8000",
+  verified: false,
+  fields: [
+    { label: "Field 1", raw: 1, input: 1, page: 1, row: 0, column: 0 },
+    { label: "Field 2", raw: 2, input: 2, page: 1, row: 0, column: 1 },
+  ],
+};
+function base(value) {
+  const u = new URL(value);
+  if (
+    !["http:", "https:"].includes(u.protocol) ||
+    u.username ||
+    u.password ||
+    u.pathname !== "/" ||
+    u.search ||
+    u.hash
+  )
+    throw Error("Use an HTTP(S) host and optional port only");
+  return u;
+}
+function validate(c) {
+  base(c.host);
+  base(c.companion);
+  if (!["monitor", "atem", "companion"].includes(c.mode))
+    throw Error("Invalid mode");
+  if (typeof c.code !== "string" || c.code.length > 100)
+    throw Error("Invalid event code");
+  if (typeof c.atem !== "string" || !c.atem.trim() || /[\s/:]/.test(c.atem))
+    throw Error("ATEM needs an IP address or hostname");
+  if (!Array.isArray(c.fields) || c.fields.length !== 2)
+    throw Error("Two field mappings required");
+  let ids = new Set();
+  for (const f of c.fields) {
+    if (
+      !Number.isSafeInteger(f.raw) ||
+      f.raw < 0 ||
+      f.raw > 2147483647 ||
+      ids.has(f.raw)
+    )
+      throw Error("Raw field IDs must be distinct nonnegative integers");
+    ids.add(f.raw);
+    for (const [k, min, max] of [
+      ["input", 1, 4],
+      ["page", 1, 99],
+      ["row", 0, 31],
+      ["column", 0, 31],
+    ])
+      if (!Number.isInteger(f[k]) || f[k] < min || f[k] > max)
+        throw Error("Invalid " + k);
+  }
+  return structuredClone(c);
+}
+function streamURL(c) {
+  const u = base(c.host);
+  u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
+  u.pathname = "/api/v2/stream/";
+  u.searchParams.set("code", c.code);
+  return u.href;
+}
+function request(url, method, timeout) {
+  return new Promise((resolve, reject) => {
+    const client = url.protocol === "https:" ? https : http;
+    const req = client.request(url, {
+      method,
+      agent: false,
+      signal: AbortSignal.timeout(timeout),
+      headers: method === "POST" ? { "Content-Length": "0" } : undefined,
+    }, (res) => {
+      const chunks = [];
+      let size = 0;
+      res.on("data", (chunk) => {
+        size += chunk.length;
+        if (size > 131072) req.destroy(Error("HTTP response too large"));
+        else chunks.push(chunk);
+      });
+      res.on("error", reject);
+      res.on("end", () => resolve({
+        status: res.statusCode,
+        body: Buffer.concat(chunks).toString("utf8"),
+      }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+async function discover(c) {
+  const r = await request(new URL("/api/v1/events/", base(c.host)), "GET", 4000);
+  if (r.status !== 200) throw Error("Discovery HTTP " + r.status);
+  const j = JSON.parse(r.body);
+  if (
+    !Array.isArray(j.eventCodes) ||
+    !j.eventCodes.every((x) => typeof x === "string")
+  )
+    throw Error("Unexpected eventCodes response");
+  return j.eventCodes;
+}
+async function press(c, f) {
+  const u = new URL(
+    `/api/location/${f.page}/${f.row}/${f.column}/press`,
+    base(c.companion),
+  );
+  const r = await request(u, "POST", 3000);
+  if (r.status !== 200 || r.body.trim() !== "ok")
+    throw Error(
+      "Companion did not confirm a configured button (HTTP " + r.status + ")",
+    );
+}
+class Engine extends EventEmitter {
+  constructor(
+    c,
+    {
+      now = Date.now,
+      send = async () => {},
+      persist = () => {},
+      ledger = {},
+    } = {},
+  ) {
+    super();
+    this.c = validate(c);
+    this.now = now;
+    this.send = send;
+    this.persist = persist;
+    this.ledger = ledger;
+    this.armed = false;
+    this.connected = false;
+    this.busy = false;
+    this.barrier = now();
+  }
+  log(s) {
+    this.emit("log", s);
+  }
+  disarm(reason = "Operator") {
+    this.armed = false;
+    this.barrier = this.now();
+    this.log("DISARMED: " + reason);
+  }
+  arm() {
+    if (!this.connected) throw Error("Connect scoring first");
+    if (this.c.mode === "monitor") throw Error("Monitor mode never switches");
+    if (this.c.verified !== true)
+      throw Error("Verify raw field IDs and timestamps in monitor mode first");
+    if (this.busy) throw Error("Wait for current command");
+    this.barrier = this.now();
+    this.armed = true;
+    this.log("ARMED: fresh MATCH_START only");
+  }
+  async receive(raw) {
+    let m;
+    try {
+      m = JSON.parse(raw);
+    } catch {
+      this.log("Ignored invalid JSON");
+      return;
+    }
+    if (!m || m.updateType !== "MATCH_START") {
+      return;
+    }
+    const p = m.payload;
+    this.log("MATCH_START " + JSON.stringify(m));
+    if (
+      !p ||
+      p.type !== "ApiV2UpdateMatchPayload" ||
+      !Number.isInteger(p.field) ||
+      !Number.isInteger(p.number) ||
+      !Number.isSafeInteger(m.updateTime)
+    ) {
+      this.log("Ignored: unexpected payload schema");
+      return;
+    }
+    const f = this.c.fields.find((x) => x.raw === p.field);
+    if (!f) {
+      this.log("Ignored: unmapped raw field " + p.field);
+      return;
+    }
+    const n = this.now();
+    const scope = JSON.stringify([base(this.c.host).origin, this.c.code]);
+    const key = scope + "|" + p.field;
+    const age = n - m.updateTime;
+    if (
+      age < -1000 ||
+      age > 5000 ||
+      m.updateTime < (this.ledger[scope] || 0) ||
+      m.updateTime <= this.barrier ||
+      m.updateTime <= (this.ledger[key] || 0)
+    ) {
+      this.log("Ignored: stale, duplicate, pre-arm or clock mismatch");
+      return;
+    }
+    // Persist before sending: ambiguous failures are never retried, even after restart.
+    this.ledger[key] = m.updateTime;
+    this.ledger[scope] = m.updateTime;
+    try {
+      this.persist(this.ledger);
+    } catch (e) {
+      this.disarm("Cannot persist replay guard");
+      return;
+    }
+    if (!this.armed || !this.connected || this.c.mode === "monitor") {
+      this.log("Observed only");
+      return;
+    }
+    if (this.busy) {
+      this.disarm("Overlapping command; event dropped");
+      return;
+    }
+    await this.output(f, "AUTO");
+  }
+  async output(f, reason) {
+    if (this.busy) throw Error("Command already in progress");
+    if (this.c.mode === "monitor") {
+      this.log("SIMULATION only: " + f.label + " → HDMI " + f.input);
+      return;
+    }
+    this.busy = true;
+    try {
+      await this.send(this.c, f);
+      this.log(reason + " confirmed: " + f.label);
+    } catch (e) {
+      this.disarm("Output error: " + e.message);
+      this.log("No retry and no fallback; outcome may be unknown");
+    } finally {
+      this.busy = false;
+    }
+  }
+  async manual(index) {
+    if (!Number.isInteger(index) || !this.c.fields[index])
+      throw Error("Invalid field");
+    this.disarm("Manual override");
+    await this.output(this.c.fields[index], "MANUAL TEST");
+  }
+}
+module.exports = { defaults, validate, streamURL, discover, press, Engine };

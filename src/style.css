@@ -1,0 +1,156 @@
+:root {
+  color-scheme: dark;
+  font:
+    15px "Segoe UI",
+    sans-serif;
+  background: #0c1420;
+  color: #eff4fc;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 1100px;
+  margin: auto;
+  padding: 24px 32px;
+}
+header,
+.grid,
+.fields,
+.mapping,
+.actions {
+  display: flex;
+  align-items: end;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+header {
+  align-items: center;
+  justify-content: space-between;
+}
+h1 {
+  margin: 0;
+  font-size: 32px;
+}
+h2 {
+  font-size: 17px;
+  margin: 0 0 12px;
+}
+p {
+  margin: 4px 0;
+  color: #a9bbd0;
+}
+header strong {
+  padding: 10px 16px;
+  background: #29384a;
+  border-radius: 7px;
+  letter-spacing: 0.08em;
+}
+header strong.live {
+  background: #933047;
+}
+.status {
+  margin: 15px 0;
+  color: #9bdbc7;
+}
+section {
+  background: #142131;
+  border: 1px solid #2e425b;
+  padding: 16px;
+  margin: 12px 0;
+  border-radius: 9px;
+}
+label {
+  display: grid;
+  gap: 5px;
+  color: #d4e0ed;
+}
+.grid label {
+  min-width: 185px;
+  flex: 1;
+}
+input,
+select,
+button {
+  font: inherit;
+  color: inherit;
+  background: #0d1827;
+  border: 1px solid #536a86;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+button {
+  cursor: pointer;
+  background: #24364f;
+  font-weight: 600;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.primary {
+  background: #075860;
+}
+.danger {
+  background: #773344;
+}
+.fields {
+  margin-top: 14px;
+  align-items: stretch;
+}
+fieldset {
+  flex: 1;
+  min-width: 260px;
+  border: 1px solid #415976;
+  border-radius: 6px;
+}
+legend {
+  color: #c5d8ed;
+}
+.mapping label {
+  flex: 1;
+  min-width: 70px;
+}
+.mapping input,
+.mapping select {
+  width: 100%;
+}
+.verify {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+}
+.actions {
+  margin: 12px 0;
+  align-items: center;
+}
+#manual-help,
+#path {
+  font-size: 12px;
+  color: #a9bbd0;
+  overflow-wrap: anywhere;
+}
+#message {
+  color: #f7c47d;
+  min-height: 1em;
+}
+#log {
+  height: 135px;
+  margin: 7px 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #c0d8ed;
+  background: #0d1827;
+  padding: 9px;
+}
+[hidden] {
+  display: none !important;
+}
+:focus-visible {
+  outline: 2px solid #82e8dc;
+  outline-offset: 2px;
+}
