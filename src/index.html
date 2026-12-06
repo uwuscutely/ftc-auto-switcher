@@ -18,12 +18,18 @@
           <span class="mark"><img src="icons/switch-camera.svg" alt="" /></span>
           <div>
             <h1>FTC Auto Switcher</h1>
-            <span class="version">Camera Control · v1.3.3</span>
+            <span class="version">Camera Control · v1.3.4</span>
           </div>
         </div>
         <strong id="armed">Switching Off</strong>
       </header>
-      <div class="console">
+      <section id="startup" class="panel startup" aria-labelledby="startup-title">
+        <h2 id="startup-title">Starting FTC Auto Switcher</h2>
+        <p id="startup-status" role="status">Loading saved settings…</p>
+        <progress id="startup-progress" aria-label="Startup Progress"></progress>
+        <button id="startup-retry" type="button" hidden>Retry Startup</button>
+      </section>
+      <div id="console" class="console" hidden inert>
         <form id="settings" class="panel">
           <h2>
             <img src="icons/sliders-horizontal.svg" alt="" />Connection Setup

@@ -371,3 +371,24 @@ summary {
     transition: none !important;
   }
 }
+
+.startup {
+  max-width: 36rem;
+  margin: 3rem auto;
+  padding: 1.5rem;
+}
+
+.startup progress {
+  display: block;
+  width: 100%;
+}
+
+.startup button {
+  margin-top: 1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .startup progress::-webkit-progress-bar {
+    animation: none;
+  }
+}

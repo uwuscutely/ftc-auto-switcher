@@ -227,16 +227,32 @@ for (let i = 0; i < 2; i++)
         ? "Simulating a match start…"
         : "Sending camera command…",
     );
-run(async () => {
-  const { config, dataPath, state } = await action("load");
-  current = state;
-  saved = config;
-  current.mode = config.mode;
-  for (const name of names) el(name).value = config[name];
-  el("verified").checked = config.verified;
-  config.fields.forEach((f, i) => {
-    for (const key of ["raw", "input", "page", "row", "column"])
-      el(key + i).value = f[key];
-  });
-  el("path").textContent = dataPath;
-});
+async function initialize() {
+  el("startup-status").textContent = "Loading saved settings…";
+  el("startup-progress").hidden = false;
+  el("startup-retry").hidden = true;
+  try {
+    const { config, dataPath, state } = await action("load");
+    current = state;
+    saved = config;
+    current.mode = config.mode;
+    for (const name of names) el(name).value = config[name];
+    el("verified").checked = config.verified;
+    config.fields.forEach((f, i) => {
+      for (const key of ["raw", "input", "page", "row", "column"])
+        el(key + i).value = f[key];
+    });
+    el("path").textContent = dataPath;
+    display();
+    el("console").hidden = false;
+    el("console").inert = false;
+    el("startup").hidden = true;
+  } catch (error) {
+    el("startup-progress").hidden = true;
+    el("startup-status").textContent = "Could not load settings. " + error.message;
+    el("startup-retry").hidden = false;
+    el("startup-retry").focus();
+  }
+}
+el("startup-retry").onclick = initialize;
+initialize();
