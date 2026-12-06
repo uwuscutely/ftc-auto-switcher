@@ -91,7 +91,7 @@ function display() {
   el("arm").hidden = !!current.armed;
   el("disarm").hidden = !current.armed;
   el("reason").textContent = current.armed
-    ? "The next match start selects its field camera."
+    ? "Match starts select their field camera. A posted result cues the next loaded field."
     : dirty
       ? "Save your settings to use this configuration."
       : mode === "monitor"
@@ -102,7 +102,7 @@ function display() {
             ? "Waiting for the camera output."
             : !saved?.verified
               ? "Verify both field IDs and the scoring clock first."
-              : "Ready to switch cameras on match start.";
+              : "Ready to switch on match starts and cue the next loaded field.";
   const progress = el("progress");
   const waiting = current.scoringPhase === "connecting";
   const needsAtem = ["atem", "usb"].includes(current.mode);

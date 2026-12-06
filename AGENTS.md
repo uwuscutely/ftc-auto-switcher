@@ -1,6 +1,6 @@
 # FTC Auto Switcher
 
-- Run on the Windows OBS PC. Keep scoring discovery on demand and consume the FTC Live WebSocket for match starts. Verify schema changes against the versioned API excerpt in docs.
+- Run on the Windows OBS PC. Keep scoring discovery on demand and consume the FTC Live WebSocket for match starts and post-result camera preparation. Verify schema changes against the versioned API excerpt in docs.
 - Keep Monitor Only, ATEM Ethernet, ATEM USB and Bitfocus Companion mutually exclusive. Opening or reconnecting an output must never cut a camera. Use an empty address with Blackmagic SDK discovery for USB.
 - Begin with switching disabled. Require explicit enable after reconnect, manual cuts or output failure. Persist the replay guard before dispatch. Never replay ambiguous commands.
 - Keep Windows SDK activation and device calls outside the Electron main and renderer processes. Load output drivers only when the operator connects. Keep activity updates bounded and respect reduced motion.

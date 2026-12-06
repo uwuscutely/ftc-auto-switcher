@@ -365,3 +365,62 @@ test("invalid scoring messages log escaped previews and suppress identical repea
   await engine.receive("x".repeat(121));
   assert.equal(logs.length, 4);
 });
+
+test("a matching result post cues the other loaded field once", async () => {
+  let now = 1800000000000;
+  const cuts = [];
+  const ledger = {};
+  const engine = new Engine(config(), { now: () => now, ledger, send: async (_, field) => cuts.push(field.input) });
+  engine.connected = true;
+  engine.arm();
+  await engine.receive(message(++now, 1, "MATCH_START", 12));
+  await engine.receive(message(++now, 2, "MATCH_LOAD", 13));
+  await engine.receive(message(++now, 1, "MATCH_COMMIT", 12));
+  await engine.receive(message(++now, 1, "MATCH_POST", 11));
+  await engine.receive(message(++now, 2, "MATCH_POST", 12));
+  assert.deepEqual(cuts, [1]);
+  const posted = message(++now, 1, "MATCH_POST", 12);
+  await engine.receive(posted);
+  await engine.receive(posted);
+  assert.deepEqual(cuts, [1, 2]);
+  assert.equal(Object.entries(ledger).find(([key]) => key.endsWith("|prepare"))?.[1], now);
+  await engine.receive(message(++now, 2, "MATCH_START", 13));
+  assert.deepEqual(cuts, [1, 2, 2]);
+});
+
+test("preparation can wait for a load and clears on manual override", async () => {
+  let now = 1800000000000;
+  const cuts = [];
+  const engine = new Engine(config(), { now: () => now, send: async (_, field) => cuts.push(field.input) });
+  engine.connected = true;
+  engine.arm();
+  await engine.receive(message(++now, 1, "MATCH_START", 12));
+  await engine.receive(message(++now, 1, "MATCH_POST", 12));
+  assert.deepEqual(cuts, [1]);
+  await engine.receive(message(++now, 2, "MATCH_LOAD", 13));
+  assert.deepEqual(cuts, [1, 2]);
+  await engine.receive(message(++now, 2, "MATCH_START", 13));
+  await engine.receive(message(++now, 2, "MATCH_POST", 13));
+  await engine.manual(1);
+  engine.arm();
+  await engine.receive(message(++now, 1, "MATCH_LOAD", 14));
+  assert.deepEqual(cuts, [1, 2, 2, 2]);
+});
+
+test("an ambiguous load, canceled load, or late post cannot steer away from the active match", async () => {
+  let now = 1800000000000;
+  const cuts = [];
+  const engine = new Engine(config(), { now: () => now, send: async (_, field) => cuts.push(field.input) });
+  engine.connected = true;
+  engine.arm();
+  await engine.receive(message(++now, 1, "MATCH_START", 12));
+  await engine.receive(message(++now, 1, "MATCH_LOAD", 14));
+  await engine.receive(message(++now, 2, "MATCH_LOAD", 13));
+  await engine.receive(message(++now, 1, "MATCH_POST", 12));
+  assert.deepEqual(cuts, [1]);
+  await engine.receive(message(++now, 2, "MATCH_START", 13));
+  await engine.receive(message(++now, 1, "MATCH_POST", 12));
+  await engine.receive(message(++now, 1, "MATCH_ABORT", 14));
+  await engine.receive(message(++now, 2, "MATCH_POST", 13));
+  assert.deepEqual(cuts, [1, 2]);
+});

@@ -124,6 +124,11 @@ const fieldPayloads = new Set([
   "ApiV2UpdateMatchResultsPayload",
 ]);
 
+function sameMatch(a, b) {
+  return a?.field === b.field && a.number === b.number &&
+    (!a.shortName || !b.shortName || a.shortName === b.shortName);
+}
+
 class Engine extends EventEmitter {
   constructor(
     c,
@@ -144,6 +149,8 @@ class Engine extends EventEmitter {
     this.connected = false;
     this.busy = false;
     this.barrier = now();
+    this.loaded = new Map();
+    this.fieldCueTime = new Map();
   }
   log(s) {
     this.emit("log", s);
@@ -151,6 +158,7 @@ class Engine extends EventEmitter {
   disarm(reason = "Operator") {
     this.armed = false;
     this.barrier = this.now();
+    this.clearPreparation();
     this.log("Switching Off: " + reason);
   }
   arm() {
@@ -161,8 +169,87 @@ class Engine extends EventEmitter {
     if (this.busy) throw Error("Wait for current command");
     this.barrier = this.now();
     this.armed = true;
+    this.clearPreparation();
     this.log("Switching On: waiting for the next match start");
   }
+  clearPreparation() {
+    this.activeMatch = undefined;
+    this.postedMatchAt = undefined;
+    this.loaded.clear();
+    this.fieldCueTime.clear();
+  }
+
+  async prepareNext(triggerTime) {
+    if (this.postedMatchAt === undefined) return;
+    if (this.loaded.size !== 1) {
+      this.log(this.loaded.size ? "NEXT MATCH waiting: multiple fields are loaded" :
+        "NEXT MATCH waiting: no next field loaded");
+      return;
+    }
+    const next = this.loaded.values().next().value;
+    const previous = this.activeMatch;
+    this.activeMatch = undefined;
+    this.postedMatchAt = undefined;
+    if (next.field === previous.field) {
+      this.log("NEXT MATCH uses the same field: " + next.mapping.label);
+      return;
+    }
+    if (this.busy) {
+      this.disarm("Overlapping command; next-match cut dropped");
+      return;
+    }
+    const scope = JSON.stringify([base(this.c.host).origin, this.c.code]);
+    const key = scope + "|prepare";
+    if (triggerTime <= (this.ledger[key] || 0)) return;
+    this.ledger[key] = triggerTime;
+    try {
+      this.persist(this.ledger);
+    } catch {
+      this.disarm("Cannot persist replay guard");
+      return;
+    }
+    await this.output(next.mapping, "NEXT MATCH");
+  }
+
+  async observePreparation(type, payload, timestamp) {
+    if (!this.armed || !this.connected || this.c.mode === "monitor") return;
+    const age = this.now() - timestamp;
+    if (
+      !fieldPayloads.has(payload?.type) ||
+      !Number.isInteger(payload.field) || payload.field < 0 ||
+      !Number.isInteger(payload.number) ||
+      !Number.isSafeInteger(timestamp) || timestamp <= this.barrier ||
+      age < -1000 || age > 5000
+    ) return;
+
+    const { field } = payload;
+    if (type === "MATCH_POST") {
+      if (!sameMatch(this.activeMatch, payload) || timestamp < this.activeMatch.startedAt ||
+          this.postedMatchAt !== undefined) return;
+      this.postedMatchAt = timestamp;
+      await this.prepareNext(timestamp);
+      return;
+    }
+    if (type !== "MATCH_LOAD" && type !== "MATCH_ABORT") return;
+    if (timestamp <= (this.fieldCueTime.get(field) || 0)) return;
+    const mapping = this.c.fields.find((setting) => setting.raw === field);
+    if (!mapping) return;
+    this.fieldCueTime.set(field, timestamp);
+    if (type === "MATCH_ABORT") {
+      if (sameMatch(this.loaded.get(field), payload)) this.loaded.delete(field);
+      if (sameMatch(this.activeMatch, payload)) {
+        this.activeMatch = undefined;
+        this.postedMatchAt = undefined;
+      } else {
+        await this.prepareNext(timestamp);
+      }
+      return;
+    }
+    if (sameMatch(this.activeMatch, payload)) return;
+    this.loaded.set(field, { ...payload, mapping });
+    await this.prepareNext(timestamp);
+  }
+
   async receive(raw) {
     // FTC Live can return a plain-text heartbeat reply alongside JSON events.
     if (raw === "pong") return;
@@ -201,7 +288,10 @@ class Engine extends EventEmitter {
           ? { red: p.redScore, blue: p.blueScore } : {}),
       });
     }
-    if (m.updateType !== "MATCH_START") return;
+    if (m.updateType !== "MATCH_START") {
+      await this.observePreparation(m.updateType, p, m.updateTime);
+      return;
+    }
     this.log("MATCH_START " + JSON.stringify(m));
     if (
       !p ||
@@ -214,10 +304,6 @@ class Engine extends EventEmitter {
       return;
     }
     const f = this.c.fields.find((x) => x.raw === p.field);
-    if (!f) {
-      this.log("Ignored: unmapped raw field " + p.field);
-      return;
-    }
     const n = this.now();
     const scope = JSON.stringify([base(this.c.host).origin, this.c.code]);
     const key = scope + "|" + p.field;
@@ -230,6 +316,11 @@ class Engine extends EventEmitter {
       m.updateTime <= (this.ledger[key] || 0)
     ) {
       this.log("Ignored: stale, duplicate, before switching was enabled, or clock mismatch");
+      return;
+    }
+    if (!f) {
+      if (this.armed && this.connected) this.clearPreparation();
+      this.log("Ignored: unmapped raw field " + p.field);
       return;
     }
     // Persist before sending: ambiguous failures are never retried, even after restart.
@@ -248,6 +339,14 @@ class Engine extends EventEmitter {
     if (this.busy) {
       this.disarm("Overlapping command; event dropped");
       return;
+    }
+    this.activeMatch = { ...p, startedAt: m.updateTime };
+    this.postedMatchAt = undefined;
+    if (m.updateTime >= (this.fieldCueTime.get(p.field) || 0)) {
+      this.fieldCueTime.set(p.field, m.updateTime);
+      this.loaded.delete(p.field);
+    } else if (sameMatch(this.loaded.get(p.field), p)) {
+      this.loaded.delete(p.field);
     }
     await this.output(f, "AUTO");
   }
