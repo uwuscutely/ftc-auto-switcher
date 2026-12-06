@@ -13,6 +13,9 @@ function Draw-Mark([Drawing.Graphics]$graphics, [int]$size, [Drawing.Color]$tile
     $path = [Drawing.Drawing2D.GraphicsPath]::new()
     $tile = [Drawing.SolidBrush]::new($tileColor)
     $ink = [Drawing.SolidBrush]::new($dark)
+    $stroke = [Drawing.Pen]::new($dark, 3.5)
+    $stroke.StartCap = $stroke.EndCap = [Drawing.Drawing2D.LineCap]::Round
+    $stroke.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
     try {
         $path.AddArc(2, 2, 22, 22, 180, 90)
         $path.AddArc(40, 2, 22, 22, 270, 90)
@@ -20,16 +23,32 @@ function Draw-Mark([Drawing.Graphics]$graphics, [int]$size, [Drawing.Color]$tile
         $path.AddArc(2, 40, 22, 22, 90, 90)
         $path.CloseFigure()
         $graphics.FillPath($tile, $path)
-        $graphics.FillRectangle($ink, 13, 21, 26, 22)
-        $graphics.FillPolygon($ink, [Drawing.Point[]]@(
-            [Drawing.Point]::new(37, 28), [Drawing.Point]::new(51, 20),
-            [Drawing.Point]::new(51, 44), [Drawing.Point]::new(37, 36)
+        # Two arrow paths trace the body of the switching camera.
+        $graphics.DrawLines($stroke, [Drawing.Point[]]@(
+            [Drawing.Point]::new(30, 46), [Drawing.Point]::new(16, 46),
+            [Drawing.Point]::new(12, 42), [Drawing.Point]::new(12, 22),
+            [Drawing.Point]::new(16, 18), [Drawing.Point]::new(24, 18)
         ))
-        $graphics.FillPolygon($tile, [Drawing.Point[]]@(
-            [Drawing.Point]::new(20, 28), [Drawing.Point]::new(32, 32),
-            [Drawing.Point]::new(20, 36)
+        $graphics.DrawLines($stroke, [Drawing.Point[]]@(
+            [Drawing.Point]::new(34, 18), [Drawing.Point]::new(48, 18),
+            [Drawing.Point]::new(52, 22), [Drawing.Point]::new(52, 42),
+            [Drawing.Point]::new(48, 46), [Drawing.Point]::new(40, 46)
         ))
+        $graphics.DrawLines($stroke, [Drawing.Point[]]@(
+            [Drawing.Point]::new(20, 13), [Drawing.Point]::new(25, 18),
+            [Drawing.Point]::new(20, 23)
+        ))
+        $graphics.DrawLines($stroke, [Drawing.Point[]]@(
+            [Drawing.Point]::new(44, 41), [Drawing.Point]::new(39, 46),
+            [Drawing.Point]::new(44, 51)
+        ))
+        # The antenna sits above the camera, leaving the lens and arrows visible.
+        $graphics.DrawLine($stroke, 31, 11, 31, 18)
+        $graphics.FillEllipse($ink, 28, 6, 6, 6)
+        $graphics.DrawEllipse($stroke, 25, 26, 14, 14)
+        $graphics.FillEllipse($ink, 30, 31, 4, 4)
     } finally {
+        $stroke.Dispose()
         $ink.Dispose()
         $tile.Dispose()
         $path.Dispose()
