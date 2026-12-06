@@ -83,6 +83,15 @@ async function main() {
     await click('disconnect');
     await wait(()=>evaluate("!document.getElementById('connect').disabled && document.getElementById('status').innerText.includes('Scoring Offline')"));
     console.log('Direct ATEM driver loaded, stayed disarmed with no hardware, and disconnected.');
+    if (process.env.TEST_USB_MISSING_RUNTIME) {
+      await field('mode', 'usb');
+      await click('connect');
+      await wait(() => evaluate("document.getElementById('usb-help').innerText.includes('Install Blackmagic')"));
+      assert.equal(await evaluate("document.getElementById('arm').disabled && document.getElementById('manual0').disabled"), true);
+      assert.equal(hits.length, 2);
+      await click('disconnect');
+      console.log('USB setup guidance visible, switching disabled, and no fallback press.');
+    }
     console.log('Desktop UI smoke passed: discovery, settings, manual Companion press, arm, automatic press, duplicate suppression, disarm.');
   } finally {
     if(debug?.readyState===WebSocket.OPEN) {

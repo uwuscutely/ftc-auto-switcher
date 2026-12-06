@@ -30,11 +30,11 @@ function base(value) {
 function validate(c) {
   base(c.host);
   base(c.companion);
-  if (!["monitor", "atem", "companion"].includes(c.mode))
+  if (!["monitor", "atem", "usb", "companion"].includes(c.mode))
     throw Error("Invalid mode");
   if (typeof c.code !== "string" || c.code.length > 100)
     throw Error("Invalid event code");
-  if (typeof c.atem !== "string" || !c.atem.trim() || /[\s/:]/.test(c.atem))
+  if (c.mode === "atem" && (typeof c.atem !== "string" || !c.atem.trim() || /[\s/:]/.test(c.atem)))
     throw Error("ATEM needs an IP address or hostname");
   if (!Array.isArray(c.fields) || c.fields.length !== 2)
     throw Error("Two field mappings required");

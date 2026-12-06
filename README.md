@@ -4,15 +4,24 @@ FTC Auto Switcher runs on the Windows OBS PC and routes fresh FTC Live match sta
 
 ## Start here
 
-For the quickest startup, extract the entire fast-start ZIP to a writable folder on the OBS PC and run `FTC Auto Switcher.exe`. Keep its files together. The single-file alternative is `FTC-AutoSwitcher-1.2.0-win-x64.exe`. The single-file launcher displays “Preparing the application files…” during extraction, then opens the control window. To carry over settings, close the old app and copy its `FTC-AutoSwitcher-data` folder beside the new EXE. It is a portable, unsigned Windows x64 app. Settings, the replay guard and activity logs live in `FTC-AutoSwitcher-data` beside the EXE. The window's close button hides it in the system tray. Use the tray menu to reopen, disable switching, or quit. Each launch starts with automatic switching off.
+For the quickest startup, extract the entire fast-start ZIP to a writable folder on the OBS PC and run `FTC Auto Switcher.exe`. Keep its files together. The single-file alternative is `FTC-AutoSwitcher-1.3.0-win-x64.exe`. The single-file launcher displays “Preparing the application files…” during extraction, then opens the control window. To carry over settings, close the old app and copy its `FTC-AutoSwitcher-data` folder beside the new EXE. It is a portable, unsigned Windows x64 app. Settings, the replay guard and activity logs live in `FTC-AutoSwitcher-data` beside the EXE. The window's close button hides it in the system tray. Use the tray menu to reopen, disable switching, or quit. Each launch starts with automatic switching off.
 
 1. Connect the OBS PC's Ethernet to the scoring LAN, and keep Wi-Fi for internet. Enter the FTC Live scoring address, including its port if required, for example `http://192.168.1.100`. Use **Find Events** and select a code, or enter the code manually. Nothing is installed on the scoring PC. Event discovery runs only when you request it.
 2. Choose **Monitor Only**, select **Save & Connect**, and coordinate a practice start on each physical field. In Activity, match each physical field to the raw `payload.field` in its `MATCH_START` message. The displayed defaults of 1 and 2 are placeholders. Enter the observed IDs and confirm the verification checkbox. Check that timestamps are consistent with the OBS PC and that the app doesn't report stale or clock mismatch on fresh starts. Sync both machines' clocks with the operators if needed. Rehearse eliminations if you will automate them.
-3. Choose one output mode. For **Direct ATEM**, connect the ATEM Mini to Ethernet, enter its IP, and choose HDMI 1–4 per field. The ATEM talks control over Ethernet (UDP 9910), while USB-C delivers program video to the ATEM video capture source in OBS. For **Bitfocus Companion**, enable its HTTP API, set its admin URL (usually `http://127.0.0.1:8000` when on the OBS PC), and assign the two buttons in Companion to switch the intended cameras. Enter each page, row and column. Page starts at 1 and the normal grid starts at row 0 and column 0. A Companion response confirms receipt of the button press. Verify the downstream result in OBS.
-4. Select **Save & Connect**. Use **Cut to Field 1** and **Cut to Field 2** before going live. These are real switches in either output mode and turn automatic switching off. In Monitor mode the buttons simulate a switch. Check the selected camera in OBS. When both mappings work, select **Enable Switching** and rehearse fresh starts from both fields. Use **Disable Switching** before taking over on the ATEM panel or in Companion.
+3. Choose one output mode. For **ATEM Ethernet**, connect the ATEM Mini to Ethernet, enter its IP, and choose HDMI 1–4 per field. The ATEM talks control over Ethernet (UDP 9910), while USB-C delivers program video to the ATEM video capture source in OBS. For **ATEM USB**, follow the USB setup below and map both HDMI inputs. For **Bitfocus Companion**, enable its HTTP API, set its admin URL (usually `http://127.0.0.1:8000` when on the OBS PC), and assign the two buttons in Companion to switch the intended cameras. Enter each page, row and column. Page starts at 1 and the normal grid starts at row 0 and column 0. A Companion response confirms receipt of the button press. Verify the downstream result in OBS.
+4. Select **Save & Connect**. Use **Cut to Field 1** and **Cut to Field 2** before going live. These are real switches in each live output mode and turn automatic switching off. In Monitor mode the buttons simulate a switch. Check the selected camera in OBS. When both mappings work, select **Enable Switching** and rehearse fresh starts from both fields. Use **Disable Switching** before taking over on the ATEM panel or in Companion.
 5. Disconnect and reconnect scoring during rehearsal. The app reconnects with backoff and keeps automatic switching off until you enable switching again. An output failure also turns switching off. Check the log and test manually before enabling switching again. The app sends no fallback command. A command already sent may take effect after switching is disabled or a timeout.
 
-If scoring can't connect, check that the OBS PC can reach FTC Live over wired Ethernet and that the event code is from that scoring instance. If the ATEM stays offline, check the ATEM's network settings and that its Ethernet address is reachable from the OBS PC. Avoid overlapping Ethernet and Wi-Fi subnets if Windows starts sending local traffic via the wrong interface.
+If scoring can't connect, check that the OBS PC can reach FTC Live over wired Ethernet and that the event code is from that scoring instance. If the Ethernet ATEM stays offline, check the ATEM's network settings and that its Ethernet address is reachable from the OBS PC. Avoid overlapping Ethernet and Wi-Fi subnets if Windows starts sending local traffic via the wrong interface.
+
+## ATEM USB Setup
+
+1. Install [ATEM Switchers software](https://www.blackmagicdesign.com/support/family/atem-live-production-switchers) on the Windows OBS PC. Connect one powered ATEM Mini with a USB-C data cable. Keep the PC connected to the scoring LAN. Unplug the ATEM Ethernet cable for the rehearsal.
+2. Verify that ATEM Software Control can switch inputs over USB. Close it and check the ATEM capture source in OBS.
+3. Choose **ATEM USB**, map each field to its HDMI input and select **Save & Connect**. Wait for **ATEM Connected**. Try both manual cuts while watching OBS. Press a physical panel button and verify the displayed program input follows.
+4. Enable switching for a practice match. Unplug USB and verify switching turns off. After reconnect, verify the picture and enable switching again.
+
+The helper uses USB-only discovery and the first mix/effects block. It starts only when the operator connects USB mode. OBS captures video independently. Simultaneous control and video capture on the original Mini still require a hardware rehearsal. [Blackmagic SDK Manual, Switcher Discovery](https://documents.blackmagicdesign.com/DeveloperManuals/ATEMSDKManual.pdf?_v=1793775610000#page=62)
 
 ## FTC Live 8.1.0 BIOBUZZ contract
 
@@ -37,6 +46,15 @@ npm test
 npm start
 ```
 
+For USB development or packaging, obtain a Windows ATEM SDK managed BMDSwitcherAPI interop assembly from the SDK C# sample build. Set ATEM_INTEROP_DLL to its full path before packaging or building the helper for development. The build uses the Windows .NET Framework x64 C# compiler and embeds COM interface metadata. The operator PC needs the installed Blackmagic runtime for USB mode.
+
+~~~powershell
+$env:ATEM_INTEROP_DLL = 'C:\ATEM-SDK\Interop.BMDSwitcherAPI.dll'
+npm run build:usb
+~~~
+
+This build used the managed interface metadata from the BMDSwitcherAPI assembly in [ATEMWeb](https://github.com/roygdavis/ATEMWeb), SHA-256 9398568FB4EA29740256441B2D6E7F582598EE9A6476A618EDC17F133D55B492. The helper's only managed assembly reference is mscorlib.
+
 To create an unsigned portable executable in `release/`:
 
 ```powershell
@@ -44,7 +62,7 @@ $env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'
 npm run build -- --config.npmRebuild=false --config.win.signAndEditExecutable=false
 ```
 
-All ten automated tests passed on Windows. They exercise simulated FTC payloads, replay and freshness handling, output and monitor behavior, a loopback scoring WebSocket and mock discovery and Companion HTTP endpoints. They require local loopback connections. The packaged EXE also passed a desktop smoke test covering event discovery, manual and automatic Companion presses, duplicate suppression and enabling and disabling switching with mock servers.
+All fourteen automated tests passed on Windows. They exercise simulated FTC payloads, replay and freshness handling, output and monitor behavior, a loopback scoring WebSocket and mock discovery and Companion HTTP endpoints. USB tests exercise simulated readback, cable loss, reconnect, timeouts and missing-runtime feedback. Endpoint tests require loopback connections. The packaged EXE also passed a desktop smoke test covering event discovery, manual and automatic Companion presses, duplicate suppression and enabling and disabling switching with mock servers.
 
 Live scoring frames, field numbering, the ATEM Mini, a running Companion instance and the OBS video path still need a venue rehearsal. Confirm both physical field IDs and test the complete video path before enabling switching at an event.
 

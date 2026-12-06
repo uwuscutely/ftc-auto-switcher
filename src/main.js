@@ -16,6 +16,8 @@ let win,
   engine,
   socket,
   atem,
+  usb,
+  usbMessage = "",
   transition = false,
   quitting = false,
   outputReady = false;
@@ -86,6 +88,7 @@ function status() {
     scoring: !!engine?.connected,
     output: outputReady,
     mode: engine?.c.mode,
+    usbMessage,
     scoringPhase,
     retrySeconds,
   };
@@ -99,6 +102,9 @@ async function stop() {
     engine.connected = false;
     engine.disarm("Connection stopped");
   }
+  usb?.stop();
+  usb = null;
+  usbMessage = "";
   socket?.stop();
   socket = null;
   const old = atem;
@@ -135,7 +141,21 @@ function connectScoring() {
 async function start() {
   await stop();
   if (!engine.c.code.trim()) throw Error("Select or enter an event code");
-  if (engine.c.mode === "atem") {
+  if (engine.c.mode === "usb") {
+    const { UsbOutput } = require("./usb");
+    const executable = app.isPackaged
+      ? path.join(process.resourcesPath, "atem-usb.exe")
+      : path.join(__dirname, "../native/bin/atem-usb.exe");
+    usb = new UsbOutput(executable);
+    usb.on("state", (ready, message) => {
+      outputReady = ready;
+      usbMessage = message;
+      if (!ready && engine.armed) engine.disarm(message);
+      else log(message);
+    });
+    usb.on("program", (input) => win?.webContents.send("program", input));
+    usb.connect();
+  } else if (engine.c.mode === "atem") {
     const { Atem } = require("atem-connection");
     const a = (atem = new Atem({
       disableMultithreaded: true,
@@ -182,6 +202,7 @@ async function start() {
   connectScoring();
 }
 async function send(c, f) {
+  if (c.mode === "usb" && usb) return usb.cut(f.input);
   if (c.mode === "companion") return press(c, f);
   if (c.mode === "atem") {
     if (!atem || !outputReady) throw Error("ATEM not connected");
@@ -285,6 +306,7 @@ app.whenReady().then(() => {
               armed: engine.armed,
               scoring: engine.connected,
               output: outputReady,
+              usbMessage,
               scoringPhase,
               retrySeconds,
               mode: engine.c.mode,

@@ -46,6 +46,9 @@ function value() {
 }
 function display() {
   const mode = el("mode").value;
+  el("usb-help").hidden = mode !== "usb";
+  el("usb-help").textContent = current.mode === "usb" && current.usbMessage
+    ? current.usbMessage : "Connect one ATEM by USB-C to this PC, then select Save & Connect.";
   el("atem-box").hidden = mode !== "atem";
   el("companion-box").hidden = mode !== "companion";
   for (let i = 0; i < 2; i++) {
@@ -57,7 +60,7 @@ function display() {
   el("armed").classList.toggle("live", Boolean(current.armed));
   el("status").textContent = [
     current.scoring ? "Scoring Connected" : "Scoring Offline",
-    current.mode === "atem"
+    ["atem", "usb"].includes(current.mode)
       ? current.output
         ? "ATEM Connected" +
           (program == null ? "" : " · Program Input " + program)
@@ -102,7 +105,7 @@ function display() {
               : "Ready to switch cameras on match start.";
   const progress = el("progress");
   const waiting = current.scoringPhase === "connecting";
-  const needsAtem = current.mode === "atem";
+  const needsAtem = ["atem", "usb"].includes(current.mode);
   progress.max = needsAtem ? 2 : 1;
   progress.value =
     Number(!!current.scoring) + Number(needsAtem && current.output);
