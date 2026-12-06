@@ -4,7 +4,7 @@ FTC Auto Switcher runs on the Windows OBS PC and routes fresh FTC Live match sta
 
 ## Start here
 
-For the quickest startup, extract the entire fast-start ZIP to a writable folder on the OBS PC and run `FTC Auto Switcher.exe`. Keep its files together. The single-file alternative is `FTC-AutoSwitcher-1.3.0-win-x64.exe`. The single-file launcher displays “Preparing the application files…” during extraction, then opens the control window. To carry over settings, close the old app and copy its `FTC-AutoSwitcher-data` folder beside the new EXE. It is a portable, unsigned Windows x64 app. Settings, the replay guard and activity logs live in `FTC-AutoSwitcher-data` beside the EXE. The window's close button hides it in the system tray. Use the tray menu to reopen, disable switching, or quit. Each launch starts with automatic switching off.
+For the quickest startup, extract the entire fast-start ZIP to a writable folder on the OBS PC and run `FTC Auto Switcher.exe`. Keep its files together. The single-file alternative is `FTC-AutoSwitcher-1.3.1-win-x64.exe`. The single-file launcher displays “Preparing the application files…” during extraction, then opens the control window. To carry over settings, close the old app and copy its `FTC-AutoSwitcher-data` folder beside the new EXE. It is a portable, unsigned Windows x64 app. Settings, the replay guard and activity logs live in `FTC-AutoSwitcher-data` beside the EXE. The window's close button hides it in the system tray. Use the tray menu to reopen, disable switching, or quit. Each launch starts with automatic switching off.
 
 1. Connect the OBS PC's Ethernet to the scoring LAN, and keep Wi-Fi for internet. Enter the FTC Live scoring address, including its port if required, for example `http://192.168.1.100`. Use **Find Events** and select a code, or enter the code manually. Nothing is installed on the scoring PC. Event discovery runs only when you request it.
 2. Choose **Monitor Only**, select **Save & Connect**, and coordinate a practice start on each physical field. In Activity, match each physical field to the raw `payload.field` in its `MATCH_START` message. The displayed defaults of 1 and 2 are placeholders. Enter the observed IDs and confirm the verification checkbox. Check that timestamps are consistent with the OBS PC and that the app doesn't report stale or clock mismatch on fresh starts. Sync both machines' clocks with the operators if needed. Rehearse eliminations if you will automate them.
@@ -16,7 +16,7 @@ If scoring can't connect, check that the OBS PC can reach FTC Live over wired Et
 
 ## ATEM USB Setup
 
-1. Install [ATEM Switchers software](https://www.blackmagicdesign.com/support/family/atem-live-production-switchers) on the Windows OBS PC. Connect one powered ATEM Mini with a USB-C data cable. Keep the PC connected to the scoring LAN. Unplug the ATEM Ethernet cable for the rehearsal.
+1. Install [ATEM Switchers 11.0.1 software](https://www.blackmagicdesign.com/support/family/atem-live-production-switchers) on the Windows OBS PC. Connect one powered ATEM Mini with a USB-C data cable. Keep the PC connected to the scoring LAN. Unplug the ATEM Ethernet cable for the rehearsal.
 2. Verify that ATEM Software Control can switch inputs over USB. Close it and check the ATEM capture source in OBS.
 3. Choose **ATEM USB**, map each field to its HDMI input and select **Save & Connect**. Wait for **ATEM Connected**. Try both manual cuts while watching OBS. Press a physical panel button and verify the displayed program input follows.
 4. Enable switching for a practice match. Unplug USB and verify switching turns off. After reconnect, verify the picture and enable switching again.
@@ -46,14 +46,14 @@ npm test
 npm start
 ```
 
-For USB development or packaging, obtain a Windows ATEM SDK managed BMDSwitcherAPI interop assembly from the SDK C# sample build. Set ATEM_INTEROP_DLL to its full path before packaging or building the helper for development. The build uses the Windows .NET Framework x64 C# compiler and embeds COM interface metadata. The operator PC needs the installed Blackmagic runtime for USB mode.
+For USB development or packaging, extract the Blackmagic ATEM Switchers SDK 11.0.1 and set the full path to its Windows IDL. The helper build validates the interfaces it uses, generates COM declarations in native/bin, and compiles them with the Windows .NET Framework x64 C# compiler. The packaged app uses the Blackmagic 11.0.1 runtime for USB mode. [Blackmagic SDK and runtime downloads](https://www.blackmagicdesign.com/uk/developer/products/atem/sdk-and-software)
 
 ~~~powershell
-$env:ATEM_INTEROP_DLL = 'C:\ATEM-SDK\Interop.BMDSwitcherAPI.dll'
+$env:ATEM_SDK_IDL = 'C:\ATEM-SDK\Windows\include\BMDSwitcherAPI.idl'
 npm run build:usb
 ~~~
 
-This build used the managed interface metadata from the BMDSwitcherAPI assembly in [ATEMWeb](https://github.com/roygdavis/ATEMWeb), SHA-256 9398568FB4EA29740256441B2D6E7F582598EE9A6476A618EDC17F133D55B492. The helper's only managed assembly reference is mscorlib.
+Run npm run build:usb before trying USB mode with npm start. Packaging builds the helper automatically.
 
 To create an unsigned portable executable in `release/`:
 

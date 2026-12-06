@@ -16,3 +16,4 @@ FTC-AutoSwitcher-data/
 *.key
 .DS_Store
 Thumbs.db
+native/bin/

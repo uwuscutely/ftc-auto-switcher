@@ -1,12 +1,12 @@
-param([string]$Interop = $env:ATEM_INTEROP_DLL)
+param([string]$SdkIdl = $env:ATEM_SDK_IDL)
 $ErrorActionPreference = 'Stop'
-if (!$Interop -or !(Test-Path -LiteralPath $Interop)) {
-    throw 'Set ATEM_INTEROP_DLL to the full path of the Windows SDK managed BMDSwitcherAPI interop assembly.'
+if (!$SdkIdl -or !(Test-Path -LiteralPath $SdkIdl -PathType Leaf)) {
+    throw 'Set ATEM_SDK_IDL to Windows/include/BMDSwitcherAPI.idl from the Blackmagic ATEM Switchers SDK 11.0.1.'
 }
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-$outDir = Join-Path $PSScriptRoot '../native/bin'
-New-Item -ItemType Directory -Force $outDir | Out-Null
+$outDir = (New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot '../native/bin')).FullName
 $source = (Resolve-Path (Join-Path $PSScriptRoot '../native/UsbSession.cs')).Path
-& $compiler /nologo /optimize+ /platform:x64 "/link:$Interop" "/out:$outDir/atem-usb.exe" $source
+$interop = Join-Path $outDir 'AtemInterop.g.cs'
+& (Join-Path $PSScriptRoot 'generate-atem-interop.ps1') -Idl $SdkIdl -Output $interop
+& $compiler /nologo /optimize+ /platform:x64 "/out:$outDir\atem-usb.exe" $source $interop
 exit $LASTEXITCODE
-

@@ -1,6 +1,5 @@
 using System;
 using System.Runtime.InteropServices;
-using BMDSwitcherAPI;
 
 // One process owns one USB session. All stdout records are single lines.
 [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
@@ -8,18 +7,18 @@ public sealed class UsbSession : IBMDSwitcherCallback, IBMDSwitcherMixEffectBloc
 {
     private IBMDSwitcherMixEffectBlock block;
 
-    public void Notify(_BMDSwitcherEventType change, _BMDSwitcherVideoMode mode)
+    public void Notify(uint change, uint mode)
     {
-        if (change == _BMDSwitcherEventType.bmdSwitcherEventTypeDisconnected)
+        if (change == AtemEvent.Disconnected)
         {
             Console.WriteLine("lost USB cable or switcher disconnected.");
             Environment.Exit(2);
         }
     }
 
-    public void Notify(_BMDSwitcherMixEffectBlockEventType change)
+    public void Notify(uint change)
     {
-        if (change == _BMDSwitcherMixEffectBlockEventType.bmdSwitcherMixEffectBlockEventTypeProgramInputChanged)
+        if (change == AtemEvent.ProgramInputChanged)
         {
             try { Console.WriteLine("program " + ProgramInput()); }
             catch (COMException) { Console.WriteLine("lost Could not read the USB program input."); }
@@ -37,11 +36,11 @@ public sealed class UsbSession : IBMDSwitcherCallback, IBMDSwitcherMixEffectBloc
     {
         var discovery = (IBMDSwitcherDiscovery)new CBMDSwitcherDiscovery();
         IBMDSwitcher device;
-        _BMDSwitcherConnectToFailure reason = 0;
+        uint reason = 0;
         try { discovery.ConnectTo(String.Empty, out device, out reason); }
         catch (COMException)
         {
-            Console.WriteLine("lost USB connection failed (" + reason + "). Check the cable and ATEM Software Control.");
+            Console.WriteLine("lost USB connection failed (" + reason.ToString("X8") + "). Check the cable and ATEM Software Control.");
             return;
         }
         Guid iid = typeof(IBMDSwitcherMixEffectBlockIterator).GUID;
@@ -75,7 +74,7 @@ public sealed class UsbSession : IBMDSwitcherCallback, IBMDSwitcherMixEffectBloc
         catch (Exception error)
         {
             if (error.HResult == unchecked((int)0x80040154))
-                Console.WriteLine("fatal Install Blackmagic ATEM Switchers software on this PC, then select Save & Connect.");
+                Console.WriteLine("fatal Install Blackmagic ATEM Switchers 11.0.1 software on this PC, then select Save & Connect.");
             else
                 Console.WriteLine("lost ATEM SDK error: " + error.Message.Replace('\n', ' ').Replace('\r', ' '));
             return 1;
