@@ -43,7 +43,7 @@ async function main() {
       return reply;
     }
     await wait(()=>evaluate("!document.getElementById('connect').disabled && document.getElementById('armed').innerText==='Switching Off'"));
-    assert.equal(await evaluate("document.getElementById('startup').hidden && !document.getElementById('console').inert"),true);
+    await wait(()=>evaluate("document.getElementById('startup').hidden && !document.getElementById('console').inert"));
     console.log('READY_MS', Math.round(performance.now()-started)); if(process.env.TIMING_ONLY)return; const field=(key,value)=>evaluate(`(()=>{const e=document.getElementById(${JSON.stringify(key)}); e[${JSON.stringify(typeof value==='boolean'?'checked':'value')}]=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
     const click=k=>evaluate(`document.getElementById('${k}').click()`);
     assert.equal(await evaluate("document.getElementById('host').value"),'http://10.0.0.10');
