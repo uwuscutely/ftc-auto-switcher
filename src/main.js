@@ -11,7 +11,6 @@ const fs = require("node:fs"),
   path = require("node:path");
 const { defaults, validate, discover, press, Engine } = require("./core");
 
-
 let win,
   tray,
   engine,
@@ -22,7 +21,10 @@ let win,
   outputReady = false;
 const root = () =>
   path.join(
-    process.env.PORTABLE_EXECUTABLE_DIR || (app.isPackaged ? path.dirname(process.execPath) : app.getPath("userData")),
+    process.env.PORTABLE_EXECUTABLE_DIR ||
+      (app.isPackaged
+        ? path.dirname(process.execPath)
+        : app.getPath("userData")),
     "FTC-AutoSwitcher-data",
   );
 function trayIcon(armed) {
@@ -68,24 +70,31 @@ function log(s) {
   status();
 }
 let lastStatus;
+let scoringPhase = "offline";
+let retrySeconds = 0;
 function status() {
   const armed = !!engine?.armed;
   if (tray && armed !== trayArmed) {
     trayArmed = armed;
     tray.setImage(trayIcon(armed));
-    tray.setToolTip("FTC Auto Switcher · " + (armed ? "Armed" : "Disarmed"));
+    tray.setToolTip(
+      "FTC Auto Switcher · " + (armed ? "Switching On" : "Switching Off"),
+    );
   }
   const state = {
     armed,
     scoring: !!engine?.connected,
     output: outputReady,
     mode: engine?.c.mode,
+    scoringPhase,
+    retrySeconds,
   };
   const signature = JSON.stringify(state);
   if (signature !== lastStatus) win?.webContents.send("status", state);
   lastStatus = signature;
 }
 async function stop() {
+  scoringPhase = "offline";
   if (engine) {
     engine.connected = false;
     engine.disarm("Connection stopped");
@@ -101,11 +110,18 @@ async function stop() {
 function connectScoring() {
   const { ScoringStream } = require("./scoring");
   const stream = (socket = new ScoringStream(engine.c));
+  stream.on("connecting", () => {
+    scoringPhase = "connecting";
+    status();
+  });
   stream.on("connected", () => {
+    scoringPhase = "connected";
     engine.connected = true;
-    engine.disarm("Scoring connected. Arm when ready.");
+    engine.disarm("Scoring connected. Enable switching when ready.");
   });
   stream.on("disconnected", (delay) => {
+    scoringPhase = "retrying";
+    retrySeconds = Math.ceil(delay / 1000);
     engine.connected = false;
     engine.disarm("Scoring lost");
     log("Reconnect in " + delay + " ms");
@@ -129,8 +145,11 @@ async function start() {
     a.on("connected", () => {
       if (a !== atem) return;
       outputReady = true;
-      log("ATEM connected; re-arm when ready");
-      win?.webContents.send("program", a.state?.video?.mixEffects?.[0]?.programInput);
+      log("ATEM connected; enable switching when ready");
+      win?.webContents.send(
+        "program",
+        a.state?.video?.mixEffects?.[0]?.programInput,
+      );
     });
     a.on("disconnected", () => {
       if (a !== atem) return;
@@ -194,8 +213,12 @@ app.whenReady().then(() => {
   try {
     c = validate(read("config.json", defaults));
     ledger = read("replay.json", {});
-    if (!ledger || Array.isArray(ledger) || typeof ledger !== "object" ||
-        !Object.values(ledger).every(Number.isSafeInteger)) {
+    if (
+      !ledger ||
+      Array.isArray(ledger) ||
+      typeof ledger !== "object" ||
+      !Object.values(ledger).every(Number.isSafeInteger)
+    ) {
       throw Error("Invalid replay state");
     }
   } catch (e) {
@@ -212,7 +235,8 @@ app.whenReady().then(() => {
   win = new BrowserWindow({
     width: 1050,
     height: 880,
-    minWidth: 850,
+    backgroundColor: "#111317",
+    minWidth: 520,
     minHeight: 650,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -236,11 +260,11 @@ app.whenReady().then(() => {
     }
   });
   tray = new Tray(trayIcon(false));
-  tray.setToolTip("FTC Auto Switcher · Disarmed");
+  tray.setToolTip("FTC Auto Switcher · Switching Off");
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: "Open", click: () => win.show() },
-      { label: "Disarm", click: () => engine.disarm("Tray") },
+      { label: "Disable Switching", click: () => engine.disarm("Tray") },
       { label: "Quit", click: () => app.quit() },
     ]),
   );
@@ -253,14 +277,26 @@ app.whenReady().then(() => {
     try {
       switch (kind) {
         case "load":
-          return { ok: true, config: engine.c, dataPath: root(), state: { armed: engine.armed, scoring: engine.connected, output: outputReady, mode: engine.c.mode } };
+          return {
+            ok: true,
+            config: engine.c,
+            dataPath: root(),
+            state: {
+              armed: engine.armed,
+              scoring: engine.connected,
+              output: outputReady,
+              scoringPhase,
+              retrySeconds,
+              mode: engine.c.mode,
+            },
+          };
         case "save": {
           const next = validate(arg);
           if (engine.busy) throw Error("Wait for current command");
           await stop();
           write("config.json", next);
           engine.c = next;
-          log("Configuration saved; connect and arm explicitly");
+          log("Configuration saved; connect and enable switching when ready");
           break;
         }
         case "discover":
@@ -279,7 +315,8 @@ app.whenReady().then(() => {
           engine.disarm();
           break;
         case "manual":
-          if (engine.c.mode !== "monitor" && !outputReady) throw Error("Connect the output before a manual cut");
+          if (engine.c.mode !== "monitor" && !outputReady)
+            throw Error("Connect the output before a manual cut");
           await engine.manual(arg);
           break;
         default:
@@ -299,7 +336,9 @@ app.on("before-quit", (e) => {
   if (!quitting) {
     e.preventDefault();
     quitting = true;
-    stop().catch((e) => log("Shutdown: " + e.message)).finally(() => app.quit());
+    stop()
+      .catch((e) => log("Shutdown: " + e.message))
+      .finally(() => app.quit());
   }
 });
 app.on("window-all-closed", () => {});

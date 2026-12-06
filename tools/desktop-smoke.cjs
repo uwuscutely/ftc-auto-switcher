@@ -42,7 +42,7 @@ async function main() {
       debug.send(JSON.stringify({id:token,method:'Runtime.evaluate',params:{expression,awaitPromise:true,returnByValue:true}}));
       return reply;
     }
-    await wait(()=>evaluate("!document.getElementById('connect').disabled && document.getElementById('armed').innerText==='DISARMED'"));
+    await wait(()=>evaluate("!document.getElementById('connect').disabled && document.getElementById('armed').innerText==='Switching Off'"));
     console.log('READY_MS', Math.round(performance.now()-started)); if(process.env.TIMING_ONLY)return; const field=(key,value)=>evaluate(`(()=>{const e=document.getElementById(${JSON.stringify(key)}); e[${JSON.stringify(typeof value==='boolean'?'checked':'value')}]=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
     const click=k=>evaluate(`document.getElementById('${k}').click()`);
     await field('host',origin);
@@ -53,11 +53,12 @@ async function main() {
     await click('connect');
     const [scoring]=await connecting;
     await wait(()=>evaluate("document.getElementById('status').innerText.includes('Scoring Connected')"));
+    await wait(()=>evaluate("document.getElementById('progress').position === 1 && document.getElementById('phase').innerText.includes('Listening')"));
     await click('manual0');
     await wait(()=>hits.length===1);
     await wait(()=>evaluate("!document.getElementById('arm').disabled"));
     await click('arm');
-    await wait(()=>evaluate("document.getElementById('armed').innerText==='ARMED'"));
+    await wait(()=>evaluate("document.getElementById('armed').innerText==='Switching On'"));
     await delay(15);
     const frame=JSON.stringify({updateType:'MATCH_START',updateTime:Date.now(),payload:{type:'ApiV2UpdateMatchPayload',field:2,number:12,shortName:'Q12'}});
     scoring.send(frame);scoring.send(frame);
@@ -65,9 +66,10 @@ async function main() {
     await wait(()=>evaluate("document.getElementById('log').innerText.includes('AUTO confirmed')"));
     assert.deepEqual(hits,['POST /api/location/1/0/0/press','POST /api/location/1/0/1/press']);
     await click('disarm');
-    await wait(()=>evaluate("document.getElementById('armed').innerText==='DISARMED'"));
+    await wait(()=>evaluate("document.getElementById('armed').innerText==='Switching Off'"));
     await click('disconnect');
     await wait(()=>evaluate("document.getElementById('manual0').disabled"));
+    await wait(()=>evaluate("document.getElementById('progress').position === 0"));
     const refused=await evaluate("window.ftc.action('manual',0)");
     assert.equal(refused.ok,false);
     assert.equal(hits.length,2);

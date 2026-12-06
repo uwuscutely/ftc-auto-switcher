@@ -6,6 +6,7 @@ let saved,
   program,
   pending = false,
   dirty = false;
+let operation = "";
 for (let index = 0; index < 2; index++) {
   for (const [key, title] of [
     ["raw", "Raw Field ID"],
@@ -52,7 +53,7 @@ function display() {
     for (const key of ["page", "row", "column"])
       el(key + i).parentElement.hidden = mode !== "companion";
   }
-  el("armed").textContent = current.armed ? "ARMED" : "DISARMED";
+  el("armed").textContent = current.armed ? "Switching On" : "Switching Off";
   el("armed").classList.toggle("live", Boolean(current.armed));
   el("status").textContent = [
     current.scoring ? "Scoring Connected" : "Scoring Offline",
@@ -77,10 +78,50 @@ function display() {
     !saved?.verified;
   for (let i = 0; i < 2; i++) {
     el("manual" + i).disabled =
-      pending || dirty || !saved || (saved.mode !== "monitor" && !current.output);
+      pending ||
+      dirty ||
+      !saved ||
+      (saved.mode !== "monitor" && !current.output);
     el("manual" + i).textContent =
       (saved?.mode === "monitor" ? "Simulate" : "Cut to") + " Field " + (i + 1);
   }
+  el("arm").hidden = !!current.armed;
+  el("disarm").hidden = !current.armed;
+  el("reason").textContent = current.armed
+    ? "The next match start selects its field camera."
+    : dirty
+      ? "Save your settings to use this configuration."
+      : mode === "monitor"
+        ? "Monitor Only records starts without changing cameras."
+        : !current.scoring
+          ? "Connect to FTC Live to enable switching."
+          : !current.output
+            ? "Waiting for the camera output."
+            : !saved?.verified
+              ? "Verify both field IDs and the scoring clock first."
+              : "Ready to switch cameras on match start.";
+  const progress = el("progress");
+  const waiting = current.scoringPhase === "connecting";
+  const needsAtem = current.mode === "atem";
+  progress.max = needsAtem ? 2 : 1;
+  progress.value =
+    Number(!!current.scoring) + Number(needsAtem && current.output);
+  if (operation || waiting) progress.removeAttribute("value");
+  el("phase").textContent =
+    operation ||
+    (waiting
+      ? "Connecting to FTC Live…"
+      : current.scoringPhase === "retrying"
+        ? "Connection lost · retry delay " + current.retrySeconds + " s"
+        : !current.scoring
+          ? "Select an event and connect to receive match starts."
+          : needsAtem && !current.output
+            ? "Scoring connected · waiting for ATEM."
+            : "Listening for match starts.");
+  el("manual-help").textContent =
+    saved?.mode === "monitor"
+      ? "Simulations appear in the activity log."
+      : "A manual cut changes the live output and turns off automatic switching.";
   el("discover").disabled = pending;
   el("connect").disabled = pending || !saved;
   el("disconnect").disabled = pending;
@@ -90,8 +131,9 @@ async function action(kind, data) {
   if (!result.ok) throw Error(result.error);
   return result;
 }
-async function run(fn) {
+async function run(fn, description = "") {
   if (pending) return;
+  operation = description;
   pending = true;
   el("message").textContent = "";
   display();
@@ -100,6 +142,7 @@ async function run(fn) {
   } catch (error) {
     el("message").textContent = error.message;
   } finally {
+    operation = "";
     pending = false;
     display();
   }
@@ -116,15 +159,16 @@ window.ftc.on("program", (n) => {
 const lines = [];
 let logFramePending = false;
 window.ftc.on("log", (line) => {
+  el("empty").hidden = true;
   lines.push(line);
   if (lines.length > 250) lines.shift();
   if (logFramePending) return;
   logFramePending = true;
-  requestAnimationFrame(() => {
+  setTimeout(() => {
     logFramePending = false;
     el("log").textContent = lines.join("\n");
     el("log").scrollTop = el("log").scrollHeight;
-  });
+  }, 32);
 });
 el("settings").addEventListener("submit", (e) => e.preventDefault());
 el("settings").addEventListener("input", (e) => {
@@ -153,7 +197,7 @@ el("discover").onclick = () =>
         " event code(s). Choose one in the Event Code box."
       : "No events returned. Enter a code manually if known.";
     el("code").focus();
-  });
+  }, "Finding events…");
 el("connect").onclick = () =>
   run(async () => {
     const previous = value();
@@ -163,7 +207,7 @@ el("connect").onclick = () =>
       dirty = JSON.stringify(value()) !== JSON.stringify(previous);
     }
     if (!dirty) await action("connect");
-  });
+  }, "Applying connection settings…");
 el("disconnect").onclick = () => run(() => action("disconnect"));
 el("arm").onclick = () => run(() => action("arm"));
 el("disarm").onclick = () =>
@@ -171,7 +215,13 @@ el("disarm").onclick = () =>
     el("message").textContent = e.message;
   });
 for (let i = 0; i < 2; i++)
-  el("manual" + i).onclick = () => run(() => action("manual", i));
+  el("manual" + i).onclick = () =>
+    run(
+      () => action("manual", i),
+      saved?.mode === "monitor"
+        ? "Simulating a match start…"
+        : "Sending camera command…",
+    );
 run(async () => {
   const { config, dataPath, state } = await action("load");
   current = state;

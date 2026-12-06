@@ -42,7 +42,7 @@ async function main() {
       debug.send(JSON.stringify({id:token,method:'Runtime.evaluate',params:{expression,awaitPromise:true,returnByValue:true}}));
       return reply;
     }
-    await wait(()=>evaluate("!document.getElementById('connect').disabled && document.getElementById('armed').innerText==='DISARMED'"));
+    await wait(()=>evaluate("!document.getElementById('connect').disabled && document.getElementById('armed').innerText==='Switching Off'"));
     console.log('READY_MS', Math.round(performance.now()-started)); if(process.env.TIMING_ONLY)return; const field=(key,value)=>evaluate(`(()=>{const e=document.getElementById(${JSON.stringify(key)}); e[${JSON.stringify(typeof value==='boolean'?'checked':'value')}]=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
     const click=k=>evaluate(`document.getElementById('${k}').click()`);
     await field('host',origin);
@@ -57,7 +57,7 @@ async function main() {
     await wait(()=>hits.length===1);
     await wait(()=>evaluate("!document.getElementById('arm').disabled"));
     await click('arm');
-    await wait(()=>evaluate("document.getElementById('armed').innerText==='ARMED'"));
+    await wait(()=>evaluate("document.getElementById('armed').innerText==='Switching On'"));
     await delay(15);
     const ms = [];
     for(let i = 0; i < 30; i++) {

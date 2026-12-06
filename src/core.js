@@ -141,7 +141,7 @@ class Engine extends EventEmitter {
   disarm(reason = "Operator") {
     this.armed = false;
     this.barrier = this.now();
-    this.log("DISARMED: " + reason);
+    this.log("Switching Off: " + reason);
   }
   arm() {
     if (!this.connected) throw Error("Connect scoring first");
@@ -151,7 +151,7 @@ class Engine extends EventEmitter {
     if (this.busy) throw Error("Wait for current command");
     this.barrier = this.now();
     this.armed = true;
-    this.log("ARMED: fresh MATCH_START only");
+    this.log("Switching On: waiting for the next match start");
   }
   async receive(raw) {
     let m;
@@ -192,7 +192,7 @@ class Engine extends EventEmitter {
       m.updateTime <= this.barrier ||
       m.updateTime <= (this.ledger[key] || 0)
     ) {
-      this.log("Ignored: stale, duplicate, pre-arm or clock mismatch");
+      this.log("Ignored: stale, duplicate, before switching was enabled, or clock mismatch");
       return;
     }
     // Persist before sending: ambiguous failures are never retried, even after restart.

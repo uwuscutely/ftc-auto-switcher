@@ -20,6 +20,7 @@ class ScoringStream extends EventEmitter {
   }
 
   open() {
+    this.emit("connecting");
     const ws = (this.socket = new WebSocket(this.url, {
       handshakeTimeout: 5000,
       maxPayload: 65536,
