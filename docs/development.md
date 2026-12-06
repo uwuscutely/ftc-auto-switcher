@@ -32,11 +32,13 @@ npm run build:usb
 
 Run npm run build:usb before trying USB mode with npm start. Packaging builds the helper automatically.
 
+The project logo, tray icon and portable splash can be regenerated on Windows with tools/build-brand.ps1.
+
 To create an unsigned portable executable in `release/`:
 
 ```powershell
 $env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'
-npm run build -- --config.npmRebuild=false --config.win.signAndEditExecutable=false
+npm run build -- --config.npmRebuild=false
 ```
 
 All sixteen automated tests passed on Windows. They exercise simulated FTC payloads, replay and freshness handling, output and monitor behavior, a loopback scoring WebSocket and mock discovery and Companion HTTP endpoints. USB tests exercise simulated readback, cable loss, reconnect, timeouts and missing-runtime feedback. Endpoint tests require loopback connections. The packaged EXE also passed a desktop smoke test covering event discovery, manual and automatic Companion presses, duplicate suppression and enabling and disabling switching with mock servers.

@@ -59,7 +59,15 @@ $source = @(
     Write-Interface 'IBMDSwitcherMixEffectBlock' 'E7DDAB9C-610F-4EFB-AA7C-E35D2C48B730' ([ordered]@{
         GetProgramInput = '[out] BMDSwitcherInputId* value', 'void GetProgramInput(out long input);'
         SetProgramInput = '[in] BMDSwitcherInputId value', 'void SetProgramInput(long input);'
+        GetPreviewInput = '[out] BMDSwitcherInputId* value', 'void GetPreviewInput(out long input);'
+        SetPreviewInput = '[in] BMDSwitcherInputId value', 'void SetPreviewInput(long input);'
+        GetPreviewTransition = '[out] BOOL* value', 'void GetPreviewTransition([MarshalAs(UnmanagedType.Bool)] out bool enabled);'
+        PerformAutoTransition = 'void', 'void PerformAutoTransition();'
+        GetInTransition = '[out] BOOL* value', 'void GetInTransition([MarshalAs(UnmanagedType.Bool)] out bool active);'
         AddCallback = '[in] IBMDSwitcherMixEffectBlockCallback* callback', 'void AddCallback(IBMDSwitcherMixEffectBlockCallback callback);'
+    })
+    Write-Interface 'IBMDSwitcherTransitionParameters' '83755CE5-748B-4E49-A856-AC95B8CCD215' ([ordered]@{
+        GetNextTransitionSelection = '[out] BMDSwitcherTransitionSelection* selection', 'void GetNextTransitionSelection(out uint selection);'
     })
     Write-Interface 'IBMDSwitcherCallback' 'EE50FC2C-D0D7-42D6-965A-57498CECC1F6' ([ordered]@{
         Notify = '[in] BMDSwitcherEventType eventType, [in] BMDSwitcherVideoMode coreVideoMode', 'void Notify(uint change, uint mode);'
@@ -67,8 +75,9 @@ $source = @(
     Write-Interface 'IBMDSwitcherMixEffectBlockCallback' '5BC629A0-4271-4597-9E87-9B563F519238' ([ordered]@{
         Notify = '[in] BMDSwitcherMixEffectBlockEventType eventType', 'void Notify(uint change);'
     })
-    'internal static class AtemEvent {'
+    'internal static class AtemSdk {'
     foreach ($event in ([ordered]@{
+        Background = 'bmdSwitcherTransitionSelectionBackground'
         Disconnected = 'bmdSwitcherEventTypeDisconnected'
         ProgramInputChanged = 'bmdSwitcherMixEffectBlockEventTypeProgramInputChanged'
     }).GetEnumerator()) {

@@ -7,6 +7,7 @@ const defaults = {
   code: "",
   mode: "monitor",
   atem: "192.168.1.240",
+  atemTransition: "cut",
   companion: "http://127.0.0.1:8000",
   verified: false,
   fields: [
@@ -57,7 +58,9 @@ function validate(c) {
       if (!Number.isInteger(f[k]) || f[k] < min || f[k] > max)
         throw Error("Invalid " + k);
   }
-  return structuredClone(c);
+  const atemTransition = c.atemTransition ?? defaults.atemTransition;
+  if (!["cut", "auto"].includes(atemTransition)) throw Error("Invalid ATEM transition");
+  return { ...structuredClone(c), atemTransition };
 }
 function streamURL(c) {
   const u = base(c.host);
@@ -390,7 +393,8 @@ class Engine extends EventEmitter {
     if (!Number.isInteger(index) || !this.c.fields[index])
       throw Error("Invalid field");
     this.disarm("Manual override");
-    await this.output(this.c.fields[index], "MANUAL CUT");
+    const auto = ["usb", "atem"].includes(this.c.mode) && this.c.atemTransition === "auto";
+    await this.output(this.c.fields[index], auto ? "MANUAL AUTO" : "MANUAL CUT");
   }
 }
 module.exports = { defaults, validate, streamURL, discover, press, Engine };

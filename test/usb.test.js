@@ -79,3 +79,19 @@ test("Missing USB runtime shows actionable feedback and stops retries", async (t
   assert.deepEqual(states.at(-1), [false, "Install ATEM Switchers software."]);
   await assert.rejects(usb.cut(2));
 });
+
+test("USB AUTO stages one helper request and allows the switcher's timed transition", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { usb, sessions: [child] } = fixture(t);
+  child.stdout.write("ready 1\n");
+  const transition = usb.cut(3, "auto");
+  assert.equal(child.stdin.read().toString(), "auto 3\n");
+  t.mock.timers.tick(4000);
+  child.stdout.write("ack 3\n");
+  await transition;
+
+  const rejected = usb.cut(2, "auto");
+  child.stdout.write("reject Select BKGD under Next Transition.\n");
+  await assert.rejects(rejected, /BKGD/);
+  assert.equal(usb.ready, true);
+});

@@ -1,6 +1,6 @@
 "use strict";
 const el = (id) => document.getElementById(id);
-const names = ["host", "code", "mode", "atem", "companion"];
+const names = ["host", "code", "mode", "atem", "companion", "atemTransition"];
 let saved,
   current = {},
   program,
@@ -50,6 +50,7 @@ function display() {
   el("usb-help").textContent = current.mode === "usb" && current.usbMessage
     ? current.usbMessage : "Connect one ATEM by USB-C to this PC, then select Save & Connect.";
   el("atem-box").hidden = mode !== "atem";
+  el("atem-transition-box").hidden = !["atem", "usb"].includes(mode);
   el("companion-box").hidden = mode !== "companion";
   for (let i = 0; i < 2; i++) {
     el("input" + i).parentElement.hidden = mode === "companion";
@@ -79,6 +80,7 @@ function display() {
     !current.scoring ||
     !current.output ||
     !saved?.verified;
+  const manualAuto = ["atem", "usb"].includes(saved?.mode) && saved.atemTransition === "auto";
   for (let i = 0; i < 2; i++) {
     el("manual" + i).disabled =
       pending ||
@@ -86,7 +88,7 @@ function display() {
       !saved ||
       (saved.mode !== "monitor" && !current.output);
     el("manual" + i).textContent =
-      (saved?.mode === "monitor" ? "Simulate" : "Cut to") + " Field " + (i + 1);
+      (saved?.mode === "monitor" ? "Simulate" : manualAuto ? "Transition to" : "Cut to") + " Field " + (i + 1);
   }
   el("arm").hidden = !!current.armed;
   el("disarm").hidden = !current.armed;
@@ -124,7 +126,7 @@ function display() {
   el("manual-help").textContent =
     saved?.mode === "monitor"
       ? "Simulations appear in the activity log."
-      : "A manual cut changes the live output and turns off automatic switching.";
+      : "A manual switch changes the live output and turns off automatic switching.";
   el("discover").disabled = pending;
   el("connect").disabled = pending || !saved;
   el("disconnect").disabled = pending;

@@ -1,8 +1,8 @@
 {
   "name": "ftc-auto-switcher",
-  "version": "1.3.9",
+  "version": "1.4.0",
   "private": true,
-  "description": "FTC Live MATCH_START camera control",
+  "description": "FTC Auto Switcher",
   "author": "FTC Auto Switcher",
   "license": "MIT",
   "main": "src/main.js",
@@ -30,7 +30,9 @@
       "package.json"
     ],
     "win": {
-      "target": "portable"
+      "target": "portable",
+      "icon": "assets/app-icon.ico",
+      "signExecutable": false
     },
     "portable": {
       "artifactName": "FTC-AutoSwitcher-${version}-win-x64.exe",

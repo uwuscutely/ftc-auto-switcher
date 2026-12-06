@@ -482,3 +482,10 @@ test("a posted result that cues immediately cancels the three-minute fallback", 
   assert.equal(logs.filter((line) => line.startsWith("NEXT MATCH confirmed")).length, 1);
   assert.equal(logs.some((line) => line.startsWith("Three minutes")), false);
 });
+
+test("saved settings without an ATEM transition continue to use Cut", () => {
+  const settings = config();
+  delete settings.atemTransition;
+  assert.equal(new Engine(settings).c.atemTransition, "cut");
+  assert.throws(() => new Engine(config({ atemTransition: "wipe" })), /Invalid ATEM transition/);
+});

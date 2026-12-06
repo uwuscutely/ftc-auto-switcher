@@ -35,6 +35,12 @@ class UsbOutput extends EventEmitter {
       if (this.child !== child) return;
       if (line.startsWith("fatal ")) return ended(line.slice(6), false);
       if (line.startsWith("lost ")) return ended(line.slice(5));
+      if (line.startsWith("reject ") && this.pending) {
+        clearTimeout(this.watchdog);
+        this.pending.reject(Error(line.slice(7)));
+        this.pending = null;
+        return;
+      }
       const match = /^(ready|program|ack) (\d+)$/.exec(line);
       if (!match) return ended("Invalid USB helper response.");
       const [, kind, value] = match;
@@ -55,13 +61,15 @@ class UsbOutput extends EventEmitter {
     this.timeoutCommand = () => ended("USB acknowledgement timed out. Check the live picture.");
   }
 
-  cut(input) {
-    if (!this.ready || this.pending || !Number.isInteger(input) || input < 1 || input > 4)
+  cut(input, transition = "cut") {
+    if (!this.ready || this.pending || !Number.isInteger(input) || input < 1 || input > 4 ||
+        !["cut", "auto"].includes(transition))
       return Promise.reject(Error("USB output unavailable or invalid input"));
     return new Promise((resolve, reject) => {
       this.pending = { input, resolve, reject };
-      this.watchdog = setTimeout(this.timeoutCommand, 3000);
-      this.child.stdin.write(String(input) + "\n");
+      const auto = transition === "auto";
+      this.watchdog = setTimeout(this.timeoutCommand, auto ? 15000 : 3000);
+      this.child.stdin.write((auto ? "auto " : "") + input + "\n");
     });
   }
 

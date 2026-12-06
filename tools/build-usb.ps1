@@ -8,5 +8,6 @@ $outDir = (New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot '../nati
 $source = (Resolve-Path (Join-Path $PSScriptRoot '../native/UsbSession.cs')).Path
 $interop = Join-Path $outDir 'AtemInterop.g.cs'
 & (Join-Path $PSScriptRoot 'generate-atem-interop.ps1') -Idl $SdkIdl -Output $interop
-& $compiler /nologo /optimize+ /platform:x64 "/out:$outDir\atem-usb.exe" $source $interop
+$icon = (Resolve-Path (Join-Path $PSScriptRoot '../assets/app-icon.ico')).Path
+& $compiler "/win32icon:$icon" /nologo /optimize+ /platform:x64 "/out:$outDir\atem-usb.exe" $source $interop
 exit $LASTEXITCODE

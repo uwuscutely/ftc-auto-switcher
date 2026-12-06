@@ -16,6 +16,7 @@ let win,
   engine,
   socket,
   atem,
+  atemGeneration = 0,
   usb,
   usbMessage = "",
   transition = false,
@@ -29,17 +30,10 @@ const root = () =>
         : app.getPath("userData")),
     "FTC-AutoSwitcher-data",
   );
+const logoPath = path.join(__dirname, "icons", "app-logo.png");
 function trayIcon(armed) {
-  const size = 16;
-  const pixels = Buffer.alloc(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      if ((x - 7.5) ** 2 + (y - 7.5) ** 2 > 49) continue;
-      const color = armed ? [91, 77, 245, 255] : [188, 194, 135, 255];
-      pixels.set(color, (y * size + x) * 4);
-    }
-  }
-  return nativeImage.createFromBitmap(pixels, { width: size, height: size });
+  const icon = armed ? logoPath : path.join(__dirname, "icons", "tray-idle.png");
+  return nativeImage.createFromPath(icon).resize({ width: 16, height: 16 });
 }
 let trayArmed = false;
 function write(name, value) {
@@ -109,6 +103,7 @@ async function stop() {
   socket = null;
   const old = atem;
   atem = null;
+  atemGeneration++;
   outputReady = false;
   if (old) await old.destroy();
   status();
@@ -174,6 +169,7 @@ async function start() {
     a.on("disconnected", () => {
       if (a !== atem) return;
       outputReady = false;
+      atemGeneration++;
       engine.disarm("ATEM disconnected");
     });
     a.on("error", (e) => {
@@ -202,10 +198,19 @@ async function start() {
   connectScoring();
 }
 async function send(c, f) {
-  if (c.mode === "usb" && usb) return usb.cut(f.input);
+  if (c.mode === "usb" && usb) return usb.cut(f.input, c.atemTransition);
   if (c.mode === "companion") return press(c, f);
   if (c.mode === "atem") {
     if (!atem || !outputReady) throw Error("ATEM not connected");
+    if (c.atemTransition === "auto") {
+      const { autoSwitch } = require("./atem-auto");
+      const { Enums } = require("atem-connection");
+      const generation = atemGeneration;
+      return autoSwitch(atem, f.input, {
+        background: Enums.TransitionSelection.Background,
+        connected: () => outputReady && generation === atemGeneration,
+      });
+    }
     let t;
     try {
       await Promise.race([
@@ -224,6 +229,7 @@ async function send(c, f) {
   }
   throw Error("Output disabled");
 }
+app.setAppUserModelId("org.ftc.autoswitcher");
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on("second-instance", () => {
   win?.show();
@@ -257,6 +263,7 @@ app.whenReady().then(() => {
   win = new BrowserWindow({
     width: 1050,
     height: 880,
+    icon: logoPath,
     backgroundColor: "#111317",
     minWidth: 520,
     minHeight: 650,

@@ -9,7 +9,7 @@
   --panel: #1c1f26;
   --border: #373c46;
   --muted: #bdc3ce;
-  --accent: #b6e976;
+  --accent: #ff9c53;
 }
 * {
   box-sizing: border-box;
@@ -17,13 +17,7 @@
 body {
   margin: 0;
   border-top: 3px solid transparent;
-  border-image: linear-gradient(
-      90deg,
-      #e36774 0 48%,
-      #e4e8ed 48% 52%,
-      #668ee9 52%
-    )
-    1;
+  border-image: linear-gradient(90deg, #f57e25, #ffb177) 1;
 }
 main {
   max-width: 1300px;
@@ -49,11 +43,10 @@ header {
   place-items: center;
   width: 48px;
   height: 48px;
-  background: var(--accent);
-  border-radius: 14px;
 }
 .mark img {
-  width: 30px;
+  width: 48px;
+  height: 48px;
 }
 h1 {
   font-size: clamp(22px, 3vw, 32px);
@@ -93,7 +86,7 @@ h1 {
 }
 #armed.live {
   color: var(--accent);
-  border-color: #728b55;
+  border-color: #9b5a30;
 }
 #armed.live:before {
   background: var(--accent);
@@ -185,10 +178,10 @@ button:active:enabled {
 button.primary {
   background: var(--accent);
   border-color: transparent;
-  color: #16270b;
+  color: #231f20;
 }
 button.primary:hover:enabled {
-  background: #caf599;
+  background: #ffb177;
 }
 button:disabled {
   opacity: 0.48;
@@ -202,7 +195,8 @@ button:disabled {
   flex: 1;
 }
 #atem-box,
-#companion-box {
+#companion-box,
+#atem-transition-box {
   margin-top: 9px;
 }
 .fields {
@@ -275,7 +269,7 @@ progress::-webkit-progress-value {
   transition: width 0.2s ease;
 }
 progress:indeterminate {
-  background: linear-gradient(to right, #343943 25%, #a2cb74 50%, #343943 75%);
+  background: linear-gradient(to right, #343943 25%, #f57e25 50%, #343943 75%);
   background-size: 200% 100%;
   animation: wait 1.6s linear infinite;
 }
@@ -526,4 +520,8 @@ select:hover {
 .field-elapsed {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+
+#atem-transition-help {
+  margin: 6px 0 0;
 }

@@ -15,10 +15,10 @@
     <main>
       <header>
         <div class="brand">
-          <span class="mark"><img src="icons/switch-camera.svg" alt="" /></span>
+          <span class="mark"><img src="icons/app-logo.png" alt="" /></span>
           <div>
             <h1>FTC Auto Switcher</h1>
-            <span class="version">Camera Control · v1.3.9</span>
+            <span class="version">Camera Control · v1.4.0</span>
           </div>
         </div>
         <strong id="armed">Switching Off</strong>
@@ -74,6 +74,15 @@
               >Companion URL<input id="companion"
             /></label>
             <p id="usb-help" hidden aria-live="polite"></p>
+            <div id="atem-transition-box" hidden>
+              <label>ATEM Transition
+                <select id="atemTransition" aria-describedby="atem-transition-help">
+                  <option value="cut">Cut</option>
+                  <option value="auto">ATEM Auto</option>
+                </select>
+              </label>
+              <p id="atem-transition-help" class="caption">ATEM Auto uses the switcher’s selected style and duration. Select MIX on the ATEM for a dissolve.</p>
+            </div>
             <div class="fields">
               <fieldset>
                 <legend>Field 1 Camera</legend>

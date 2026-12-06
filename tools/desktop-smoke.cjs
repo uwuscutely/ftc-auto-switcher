@@ -48,6 +48,8 @@ async function main() {
     const click=k=>evaluate(`document.getElementById('${k}').click()`);
     assert.equal(await evaluate("document.getElementById('host').value"),'http://10.0.0.10');
     assert.equal(await evaluate("parseFloat(getComputedStyle(document.querySelector('.field-panel .inside')).paddingTop) > 0"),true);
+    assert.equal(await evaluate("document.querySelector('.mark img').naturalWidth"), 256);
+    assert.equal(await evaluate("document.getElementById('atem-transition-box').hidden"), true);
     await field('host',origin);
     await click('discover');
     await wait(()=>evaluate("!document.getElementById('events-box').hidden"));
@@ -108,12 +110,17 @@ async function main() {
     console.log('Disconnected manual cut refused by UI and controller.');
     await wait(()=>evaluate("!document.getElementById('connect').disabled"));
     await field('mode','atem');
+    assert.equal(await evaluate("document.getElementById('atem-transition-box').hidden"), false);
+    assert.equal(await evaluate("document.getElementById('atemTransition').value"), 'cut');
+    await field('atemTransition','auto');
     await field('atem','127.0.0.1');
     await click('connect');
     await wait(()=>evaluate("document.getElementById('status').innerText.includes('ATEM Offline') && document.getElementById('status').innerText.includes('Scoring Connected')"));
     assert.equal(await evaluate("document.getElementById('arm').disabled"),true);
     await click('disconnect');
     await wait(()=>evaluate("!document.getElementById('connect').disabled && document.getElementById('status').innerText.includes('Scoring Offline')"));
+    const loaded = await evaluate("window.ftc.action('load')");
+    assert.equal(loaded.config.atemTransition, 'auto');
     console.log('Direct ATEM driver loaded, stayed disarmed with no hardware, and disconnected.');
     if (process.env.TEST_USB_MISSING_RUNTIME) {
       await field('mode', 'usb');

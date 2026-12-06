@@ -2,6 +2,11 @@ using System;
 using System.Diagnostics;
 using System.Threading;
 using System.Runtime.InteropServices;
+using System.Reflection;
+
+[assembly: AssemblyTitle("FTC Auto Switcher USB Helper")]
+[assembly: AssemblyProduct("FTC Auto Switcher")]
+[assembly: AssemblyDescription("Blackmagic ATEM USB control for FTC Auto Switcher")]
 
 // One process owns one USB session. All stdout records are single lines.
 [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
@@ -11,7 +16,7 @@ public sealed class UsbSession : IBMDSwitcherCallback, IBMDSwitcherMixEffectBloc
 
     public void Notify(uint change, uint mode)
     {
-        if (change == AtemEvent.Disconnected)
+        if (change == AtemSdk.Disconnected)
         {
             Console.WriteLine("lost USB cable or switcher disconnected.");
             Environment.Exit(2);
@@ -20,7 +25,7 @@ public sealed class UsbSession : IBMDSwitcherCallback, IBMDSwitcherMixEffectBloc
 
     public void Notify(uint change)
     {
-        if (change == AtemEvent.ProgramInputChanged)
+        if (change == AtemSdk.ProgramInputChanged)
         {
             try { Console.WriteLine("program " + ProgramInput()); }
             catch (COMException) { Console.WriteLine("lost Could not read the USB program input."); }
@@ -32,6 +37,77 @@ public sealed class UsbSession : IBMDSwitcherCallback, IBMDSwitcherMixEffectBloc
         long current;
         block.GetProgramInput(out current);
         return current;
+    }
+
+    private bool InTransition()
+    {
+        bool active;
+        block.GetInTransition(out active);
+        return active;
+    }
+
+    private long PreviewInput()
+    {
+        long input;
+        block.GetPreviewInput(out input);
+        return input;
+    }
+
+    private void VerifyAutoReady()
+    {
+        if (InTransition())
+            throw new InvalidOperationException("Wait for the current ATEM transition to finish.");
+
+        bool previewTransition;
+        block.GetPreviewTransition(out previewTransition);
+        if (previewTransition)
+            throw new InvalidOperationException("Turn off Preview Transition on the ATEM before using ATEM Auto.");
+
+        var parameters = (IBMDSwitcherTransitionParameters)block;
+        uint selection;
+        parameters.GetNextTransitionSelection(out selection);
+        if ((selection & AtemSdk.Background) == 0)
+            throw new InvalidOperationException("Select BKGD under Next Transition on the ATEM before using ATEM Auto.");
+    }
+
+    private static bool WaitFor(Func<bool> condition, int timeoutMs)
+    {
+        var time = Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (time.ElapsedMilliseconds >= timeoutMs) return false;
+            Thread.Sleep(25);
+        }
+        return true;
+    }
+
+    private void SwitchInput(int input, bool auto)
+    {
+        if (auto)
+        {
+            if (InTransition())
+                throw new InvalidOperationException("Wait for the current ATEM transition to finish.");
+            if (ProgramInput() == input) return;
+            VerifyAutoReady();
+            block.SetPreviewInput(input);
+            if (!WaitFor(() => PreviewInput() == input, 1500))
+                throw new InvalidOperationException("The ATEM did not confirm the requested preview input.");
+
+            VerifyAutoReady();
+            if (PreviewInput() != input)
+                throw new InvalidOperationException("The ATEM preview input changed before AUTO.");
+            if (ProgramInput() == input) return;
+            block.PerformAutoTransition();
+        }
+        else
+        {
+            block.SetProgramInput(input);
+        }
+
+        // The SDK may return before the cached switcher state catches up.
+        if (!WaitFor(() => (!auto || !InTransition()) && ProgramInput() == input, auto ? 12000 : 1500))
+            throw new InvalidOperationException("USB requested HDMI " + input +
+                " but the ATEM reports program input " + ProgramInput() + ".");
     }
 
     private void Run()
@@ -60,25 +136,18 @@ public sealed class UsbSession : IBMDSwitcherCallback, IBMDSwitcherMixEffectBloc
         string line;
         while ((line = Console.ReadLine()) != null)
         {
+            bool auto = line.StartsWith("auto ", StringComparison.Ordinal);
             int input;
-            if (!Int32.TryParse(line, out input) || input < 1 || input > 4)
+            if (!Int32.TryParse(auto ? line.Substring(5) : line, out input) || input < 1 || input > 4)
                 throw new InvalidOperationException("Invalid HDMI input.");
-            block.SetProgramInput(input);
-            // The SDK may return from SetProgramInput before its cached state updates.
-            var confirmation = Stopwatch.StartNew();
-            long actual = ProgramInput();
-            while (actual != input && confirmation.ElapsedMilliseconds < 1500)
+            try
             {
-                Thread.Sleep(25);
-                actual = ProgramInput();
+                SwitchInput(input, auto);
+                Console.WriteLine("ack " + input);
             }
-            if (actual == input)
-                Console.WriteLine("ack " + actual);
-            else
+            catch (InvalidOperationException error)
             {
-                Console.WriteLine("lost USB requested HDMI " + input +
-                    " but the ATEM reports program input " + actual + ".");
-                return;
+                Console.WriteLine("reject " + error.Message);
             }
         }
         GC.KeepAlive(device);
