@@ -61,8 +61,10 @@ async function main() {
     const [scoring]=await connecting;
     await wait(()=>evaluate("document.getElementById('status').innerText.includes('Scoring Connected')"));
     await wait(()=>evaluate("document.getElementById('progress').position === 1 && document.getElementById('phase').innerText.includes('Listening')"));
+    scoring.send('pong');
     scoring.send('ping');
     await wait(()=>evaluate("document.getElementById('log').textContent.includes('4 bytes, preview \"ping\"')"));
+    assert.equal(await evaluate("document.getElementById('log').textContent.includes('4 bytes, preview \"pong\"')"), false);
     await click('manual0');
     await wait(()=>hits.length===1);
     await wait(()=>evaluate("!document.getElementById('arm').disabled"));

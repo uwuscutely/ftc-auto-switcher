@@ -163,6 +163,8 @@ class Engine extends EventEmitter {
     this.log("Switching On: waiting for the next match start");
   }
   async receive(raw) {
+    // FTC Live can return a plain-text heartbeat reply alongside JSON events.
+    if (raw === "pong") return;
     let m;
     try {
       m = JSON.parse(raw);

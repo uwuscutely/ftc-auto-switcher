@@ -350,6 +350,8 @@ test("invalid scoring messages log escaped previews and suppress identical repea
   const engine = new Engine(config(), { now: () => time, send: () => assert.fail("Invalid JSON must never switch") });
   const logs = [];
   engine.on("log", (line) => logs.push(line));
+  await engine.receive("pong");
+  assert.deepEqual(logs, []);
   await engine.receive("ping\r\n");
   await engine.receive("ping\r\n");
   await engine.receive("");

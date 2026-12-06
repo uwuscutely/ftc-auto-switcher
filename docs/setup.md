@@ -27,4 +27,4 @@ The Field Status panel displays the most recent match update received for each r
 
 ## Scoring Message Warnings
 
-An “Ignored invalid JSON from FTC Live” line shows the message size and an escaped preview of up to 120 characters. A preview of "" indicates an empty text message. Identical consecutive warnings are logged at most once per minute. These messages are dropped before match processing.
+An “Ignored invalid JSON from FTC Live” line shows the message size and an escaped preview of up to 120 characters. A preview of "" indicates an empty text message. The plain-text heartbeat reply pong is ignored. Identical consecutive warnings are logged at most once per minute. These messages are dropped before match processing.
