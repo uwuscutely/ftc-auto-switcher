@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics;
+using System.Threading;
 using System.Runtime.InteropServices;
 
 // One process owns one USB session. All stdout records are single lines.
@@ -62,7 +64,22 @@ public sealed class UsbSession : IBMDSwitcherCallback, IBMDSwitcherMixEffectBloc
             if (!Int32.TryParse(line, out input) || input < 1 || input > 4)
                 throw new InvalidOperationException("Invalid HDMI input.");
             block.SetProgramInput(input);
-            Console.WriteLine("ack " + ProgramInput());
+            // The SDK may return from SetProgramInput before its cached state updates.
+            var confirmation = Stopwatch.StartNew();
+            long actual = ProgramInput();
+            while (actual != input && confirmation.ElapsedMilliseconds < 1500)
+            {
+                Thread.Sleep(25);
+                actual = ProgramInput();
+            }
+            if (actual == input)
+                Console.WriteLine("ack " + actual);
+            else
+            {
+                Console.WriteLine("lost USB requested HDMI " + input +
+                    " but the ATEM reports program input " + actual + ".");
+                return;
+            }
         }
         GC.KeepAlive(device);
     }
