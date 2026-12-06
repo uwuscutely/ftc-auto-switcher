@@ -12,3 +12,9 @@
 - Obtain vendor SDKs, generated bindings and protocol contracts from the vendor or the equipment operator's versioned export. Generate USB interfaces from the official Blackmagic IDL. Reject SDK binaries copied from sample apps, forks, mirrors or abandoned repositories.
 - For each direct dependency or copied asset, record its purpose, publisher, locked version, license and upstream link in DEPENDENCIES.md. For community-maintained integrations, identify the maintainer explicitly and check recent releases, archived status, supported runtime and advisories before adoption or upgrades.
 - Before a release, compare locked versions with the publisher's stable releases. Run npm outdated, npm audit and npm audit --omit=dev. Investigate build-time advisories too. Document outstanding findings and compatibility constraints. Review lockfile sources and integrity hashes. Exercise both packaged formats on Windows after Electron or packaging changes.
+
+## GitHub Releases
+
+- Publish a GitHub Release for every version change. Verify that package.json, package-lock.json and the displayed app version agree, then run the automated tests and smoke-test both Windows packages.
+- Tag the tested commit as v followed by the package version. Publish release notes with the changes, verification and known limitations. Attach the fast-start Windows x64 ZIP and single-file portable EXE from that build. GitHub generates the source archives from the tag.
+- Verify the published release points to the tested commit and lists both assets. Keep the Blackmagic SDK and local build files outside the release.
