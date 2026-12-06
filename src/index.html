@@ -18,7 +18,7 @@
           <span class="mark"><img src="icons/switch-camera.svg" alt="" /></span>
           <div>
             <h1>FTC Auto Switcher</h1>
-            <span class="version">Camera Control · v1.3.6</span>
+            <span class="version">Camera Control · v1.3.7</span>
           </div>
         </div>
         <strong id="armed">Switching Off</strong>
@@ -30,6 +30,13 @@
         <button id="startup-retry" type="button" hidden>Retry Startup</button>
       </section>
       <div id="console" class="console" hidden inert>
+        <section class="panel field-panel">
+          <h2>Field Status</h2>
+          <div class="inside">
+            <p id="field-empty" role="status">Connect to FTC Live to see field updates.</p>
+            <ul id="field-status" class="field-status" aria-live="polite"></ul>
+          </div>
+        </section>
         <form id="settings" class="panel">
           <h2>
             <img src="icons/sliders-horizontal.svg" alt="" />Connection Setup
@@ -116,13 +123,6 @@
                 ><button id="manual1">Simulate Field 2</button>
               </div>
               <p id="manual-help"></p>
-            </div>
-          </section>
-          <section class="panel field-panel">
-            <h2>Field Status</h2>
-            <div class="inside">
-              <p id="field-empty" role="status">Connect to FTC Live to see field updates.</p>
-              <ul id="field-status" class="field-status" aria-live="polite"></ul>
             </div>
           </section>
           <section class="panel activity">

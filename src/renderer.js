@@ -66,7 +66,7 @@ function display() {
           (program == null ? "" : " · Program Input " + program)
         : "ATEM Offline"
       : current.mode === "companion"
-        ? "Companion · Check with Manual Tests"
+        ? "Companion · Verify the Button Mapping"
         : "Monitor Only",
     dirty ? "Unsaved Settings" : "",
   ]
@@ -154,8 +154,12 @@ const fieldStatus = new Map();
 const fieldLabels = {
   MATCH_LOAD: "Match Loaded", MATCH_START: "Match Started",
   MATCH_ABORT: "Match Aborted", MATCH_COMMIT: "Result Committed",
-  MATCH_POST: "Result Posted",
+  MATCH_POST: "Result Posted", SHOW_PREVIEW: "Preview Shown",
+  SHOW_MATCH: "Match Shown", INIT_SUBMITTED: "Setup Submitted",
 };
+const matchPhases = new Set(["MATCH_LOAD", "MATCH_START", "MATCH_ABORT", "MATCH_COMMIT", "MATCH_POST"]);
+const winners = { RED: "Red Wins", BLUE: "Blue Wins", TIE: "Tie" };
+let elapsedTimer;
 const fieldTime = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
 function displayFields() {
   const empty = el("field-empty");
@@ -163,14 +167,15 @@ function displayFields() {
   empty.textContent = current.scoring
     ? "Waiting for FTC Live field updates."
     : "Connect to FTC Live to see field updates.";
+  const timers = [];
   const cards = [...fieldStatus.values()].sort((a, b) => a.field - b.field).map((update) => {
     const card = document.createElement("li");
     const title = document.createElement("strong");
     title.textContent = "Field ID " + update.field;
     const status = document.createElement("span");
     status.className = "field-event";
-    status.dataset.event = update.event;
-    status.textContent = fieldLabels[update.event];
+    status.dataset.event = update.phase || update.event;
+    status.textContent = fieldLabels[update.phase || update.event];
     const details = document.createElement("span");
     details.className = "field-details";
     details.textContent = (update.name || "Match " + update.number) +
@@ -193,23 +198,71 @@ function displayFields() {
       if (onProgram) card.classList.add("on-program");
     }
     card.append(title, status, routing, details);
-    if (update.red != null) {
-      const score = document.createElement("span");
-      score.textContent = "Red " + update.red + " · Blue " + update.blue;
-      card.append(score);
+    if (update.redTeams || update.red != null) {
+      const alliances = document.createElement("div");
+      alliances.className = "field-alliances";
+      for (const color of ["red", "blue"]) {
+        const alliance = document.createElement("div");
+        alliance.className = "field-alliance " + color;
+        const teams = update[color + "Teams"];
+        alliance.textContent = (color === "red" ? "Red" : "Blue") +
+          (teams ? " · " + teams.join(" / ") : "") +
+          (update[color] != null ? " · " + update[color] + " pts" : "");
+        alliances.append(alliance);
+      }
+      card.append(alliances);
+    }
+    if (update.winner) {
+      const winner = document.createElement("span");
+      winner.textContent = winners[update.winner];
+      card.append(winner);
+    }
+    if (update.phase === "MATCH_START" && update.startedAt) {
+      const elapsed = document.createElement("span");
+      elapsed.className = "field-elapsed";
+      timers.push({ node: elapsed, start: update.startedAt });
+      card.append(elapsed);
     }
     return card;
   });
   el("field-status").replaceChildren(...cards);
+  if (elapsedTimer !== undefined) clearInterval(elapsedTimer);
+  elapsedTimer = undefined;
+  if (timers.length) {
+    const tick = () => {
+      const now = Date.now();
+      for (const { node, start } of timers) {
+        const seconds = Math.max(0, Math.floor((now - start) / 1000));
+        node.textContent = "Since Start " + Math.floor(seconds / 60) +
+          ":" + String(seconds % 60).padStart(2, "0");
+      }
+    };
+    tick();
+    elapsedTimer = setInterval(tick, 1000);
+  }
 }
 window.ftc.on("field", (update) => {
   const previous = fieldStatus.get(update.field);
   if (!current.scoring || (previous && (
     previous.timestamp > update.timestamp ||
-    JSON.stringify(previous) === JSON.stringify(update)
+    JSON.stringify(previous.lastUpdate) === JSON.stringify(update)
   ))) return;
+  const sameMatch = previous && previous.number === update.number &&
+    (!previous.name || !update.name || previous.name === update.name);
+  const reloaded = update.event === "MATCH_LOAD" && previous?.phase && previous.phase !== "MATCH_LOAD";
+  const match = sameMatch && !reloaded ? previous : {};
+  const started = update.event === "MATCH_START";
+  const freshStart = started && (match.phase !== "MATCH_START" || !match.startedAt);
   fieldStatus.delete(update.field);
-  fieldStatus.set(update.field, update);
+  fieldStatus.set(update.field, {
+    ...match,
+    ...update,
+    name: update.name || match.name,
+    phase: matchPhases.has(update.event) ? update.event : match.phase,
+    startedAt: freshStart ? update.timestamp : match.startedAt,
+    lastUpdate: update,
+    ...(freshStart ? { red: undefined, blue: undefined, winner: undefined } : {}),
+  });
   if (fieldStatus.size > 16) fieldStatus.delete(fieldStatus.keys().next().value);
   displayFields();
 });
@@ -259,6 +312,8 @@ el("events").onchange = () => {
   if (code) {
     el("code").value = code;
     el("code").dispatchEvent(new Event("input", { bubbles: true }));
+    el("events-box").hidden = true;
+    el("code").focus();
   }
 };
 el("discover").onclick = () =>
@@ -273,6 +328,7 @@ el("discover").onclick = () =>
       el("code").value = events[0];
       el("code").dispatchEvent(new Event("input", { bubbles: true }));
     }
+    if (events.length === 1 && el("code").value === events[0]) el("events-box").hidden = true;
     el("events").value = events.includes(el("code").value) ? el("code").value : "";
     el("message").textContent = events.length
       ? "Found " +

@@ -55,6 +55,8 @@ async function main() {
     assert.equal(await evaluate("getComputedStyle(document.getElementById('mode'), '::picker(select)').borderTopStyle"), 'solid');
     await evaluate("document.getElementById('events').value='SCRIM'; document.getElementById('events').dispatchEvent(new Event('change'))");
     assert.equal(await evaluate("document.getElementById('code').value"), 'SCRIM');
+    assert.equal(await evaluate("document.getElementById('events-box').hidden"), true);
+    assert.equal(await evaluate("document.getElementById('console').firstElementChild.classList.contains('field-panel')"), true);
     await field('mode','companion');await field('companion',origin);await field('verified',true);
     const connecting=once(ws,'connection');
     await click('connect');
@@ -67,15 +69,27 @@ async function main() {
     assert.equal(await evaluate("document.getElementById('log').textContent.includes('4 bytes, preview \"pong\"')"), false);
     await click('manual0');
     await wait(()=>hits.length===1);
+    await wait(()=>evaluate("document.getElementById('log').textContent.includes('MANUAL CUT confirmed: Field 1')"));
     await wait(()=>evaluate("!document.getElementById('arm').disabled"));
     await click('arm');
     await wait(()=>evaluate("document.getElementById('armed').innerText==='Switching On'"));
     await delay(15);
+    scoring.send(JSON.stringify({
+      updateType: 'INIT_SUBMITTED', updateTime: Date.now() - 1,
+      payload: { type: 'ApiV2UpdateMatchInitPayload', field: 2, number: 12, shortName: 'Q12', red1: 11, red2: 22, blue1: 33, blue2: 44 },
+    }));
+    await wait(()=>evaluate("document.getElementById('field-status').textContent.includes('Red · 11 / 22')"));
     const frame=JSON.stringify({updateType:'MATCH_START',updateTime:Date.now(),payload:{type:'ApiV2UpdateMatchPayload',field:2,number:12,shortName:'Q12'}});
     scoring.send(frame);scoring.send(frame);
     await wait(()=>hits.length===2);
     await wait(()=>evaluate("document.getElementById('field-status').textContent.includes('Field ID 2') && document.getElementById('field-status').textContent.includes('MATCH_START') && document.getElementById('field-status').textContent.includes('Field 2 Camera · Companion 1 / 0 / 1')"));
     await wait(()=>evaluate("document.getElementById('log').innerText.includes('AUTO confirmed')"));
+    assert.equal(await evaluate("document.getElementById('field-status').textContent.includes('Since Start') && document.getElementById('field-status').textContent.includes('Blue · 33 / 44')"), true);
+    scoring.send(JSON.stringify({
+      updateType: 'MATCH_POST', updateTime: Date.now(),
+      payload: { type: 'ApiV2UpdateMatchResultsPayload', field: 2, number: 12, shortName: 'Q12', redScore: 85, blueScore: 75, winner: 'RED' },
+    }));
+    await wait(()=>evaluate("document.getElementById('field-status').textContent.includes('85 pts') && document.getElementById('field-status').textContent.includes('Red Wins') && !document.querySelector('.field-elapsed')"));
     assert.deepEqual(hits,['POST /api/location/1/0/0/press','POST /api/location/1/0/1/press']);
     await click('disarm');
     await wait(()=>evaluate("document.getElementById('armed').innerText==='Switching Off'"));

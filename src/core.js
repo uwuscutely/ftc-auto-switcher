@@ -116,6 +116,7 @@ async function press(c, f) {
 }
 const fieldEvents = new Set([
   "MATCH_LOAD", "MATCH_START", "MATCH_ABORT", "MATCH_COMMIT", "MATCH_POST",
+  "SHOW_PREVIEW", "SHOW_MATCH", "INIT_SUBMITTED",
 ]);
 const fieldPayloads = new Set([
   "ApiV2UpdateMatchPayload",
@@ -192,6 +193,10 @@ class Engine extends EventEmitter {
         field: p.field, number: p.number, event: m.updateType,
         timestamp: m.updateTime,
         name: typeof p.shortName === "string" ? p.shortName.slice(0, 80) : "",
+        ...(p.type === "ApiV2UpdateMatchInitPayload" &&
+          [p.red1, p.red2, p.blue1, p.blue2].every(Number.isSafeInteger)
+          ? { redTeams: [p.red1, p.red2], blueTeams: [p.blue1, p.blue2] } : {}),
+        ...(["RED", "BLUE", "TIE"].includes(p.winner) ? { winner: p.winner } : {}),
         ...(Number.isInteger(p.redScore) && Number.isInteger(p.blueScore)
           ? { red: p.redScore, blue: p.blueScore } : {}),
       });
@@ -267,7 +272,7 @@ class Engine extends EventEmitter {
     if (!Number.isInteger(index) || !this.c.fields[index])
       throw Error("Invalid field");
     this.disarm("Manual override");
-    await this.output(this.c.fields[index], "MANUAL TEST");
+    await this.output(this.c.fields[index], "MANUAL CUT");
   }
 }
 module.exports = { defaults, validate, streamURL, discover, press, Engine };

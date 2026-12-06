@@ -497,3 +497,33 @@ select:hover {
 .field-status .on-program {
   border-color: var(--accent);
 }
+
+.field-panel {
+  grid-column: 1 / -1;
+}
+
+.field-alliances {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.field-alliance {
+  border-inline-start: 3px solid;
+  border-radius: 4px;
+  padding: 4px 7px;
+  background: #242831;
+}
+
+.field-alliance.red {
+  border-color: #e36774;
+}
+
+.field-alliance.blue {
+  border-color: #668ee9;
+}
+
+.field-elapsed {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
