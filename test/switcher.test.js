@@ -322,3 +322,25 @@ test("retired scoring sockets cannot deliver messages or schedule reconnects aft
   assert.equal(updates, 0);
   assert.equal(disconnects, 0);
 });
+
+test("field status reports raw IDs and scores without adding switch triggers", async () => {
+  const cuts = [];
+  const fields = [];
+  const now = 1800000000000;
+  const engine = new Engine(config(), { now: () => now, send: async (_, field) => cuts.push(field.input) });
+  engine.on("field", (update) => fields.push(update));
+  engine.connected = true;
+  engine.arm();
+  const frame = JSON.parse(message(now + 1, 0, "MATCH_POST", 12));
+  Object.assign(frame.payload, { type: "ApiV2UpdateMatchResultsPayload", redScore: 84, blueScore: 67 });
+  await engine.receive(JSON.stringify(frame));
+  assert.deepEqual(fields[0], {
+    field: 0, number: 12, event: "MATCH_POST", timestamp: now + 1,
+    name: "Q12", red: 84, blue: 67,
+  });
+  await engine.receive(message(now + 2, 1, "MATCH_LOAD"));
+  assert.equal(fields[1].event, "MATCH_LOAD");
+  assert.deepEqual(cuts, []);
+  await engine.receive(message(now + 3, 1));
+  assert.deepEqual(cuts, [1]);
+});

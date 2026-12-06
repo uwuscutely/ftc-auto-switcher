@@ -253,6 +253,7 @@ app.whenReady().then(() => {
     persist: (v) => write("replay.json", v),
   });
   engine.on("log", log);
+  engine.on("field", (value) => win?.webContents.send("field", value));
   win = new BrowserWindow({
     width: 1050,
     height: 880,

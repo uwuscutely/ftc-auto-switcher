@@ -43,6 +43,7 @@ async function main() {
       return reply;
     }
     await wait(()=>evaluate("!document.getElementById('connect').disabled && document.getElementById('armed').innerText==='Switching Off'"));
+    assert.equal(await evaluate("document.getElementById('startup').hidden && !document.getElementById('console').inert"),true);
     console.log('READY_MS', Math.round(performance.now()-started)); if(process.env.TIMING_ONLY)return; const field=(key,value)=>evaluate(`(()=>{const e=document.getElementById(${JSON.stringify(key)}); e[${JSON.stringify(typeof value==='boolean'?'checked':'value')}]=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
     const click=k=>evaluate(`document.getElementById('${k}').click()`);
     await field('host',origin);
@@ -63,6 +64,7 @@ async function main() {
     const frame=JSON.stringify({updateType:'MATCH_START',updateTime:Date.now(),payload:{type:'ApiV2UpdateMatchPayload',field:2,number:12,shortName:'Q12'}});
     scoring.send(frame);scoring.send(frame);
     await wait(()=>hits.length===2);
+    await wait(()=>evaluate("document.getElementById('field-status').textContent.includes('Field ID 2') && document.getElementById('field-status').textContent.includes('MATCH_START')"));
     await wait(()=>evaluate("document.getElementById('log').innerText.includes('AUTO confirmed')"));
     assert.deepEqual(hits,['POST /api/location/1/0/0/press','POST /api/location/1/0/1/press']);
     await click('disarm');

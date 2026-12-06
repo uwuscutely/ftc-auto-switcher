@@ -20,3 +20,7 @@ If scoring can't connect, check that the OBS PC can reach FTC Live over wired Et
 4. Enable switching for a practice match. Unplug USB and verify switching turns off. After reconnect, verify the picture and enable switching again.
 
 The helper uses USB-only discovery and the first mix/effects block. It starts only when the operator connects USB mode. OBS captures video independently. Simultaneous control and video capture on the ATEM Mini Pro still require a hardware rehearsal. [Blackmagic SDK Manual, Switcher Discovery](https://documents.blackmagicdesign.com/DeveloperManuals/ATEMSDKManual.pdf?_v=1793775610000#page=62)
+
+## Field Status
+
+The Field Status panel displays the most recent match update received for each raw field ID. It shows the match name or number, API event type, time and scores when present in the message. Use the raw field IDs to verify the camera mapping. The panel clears when the scoring connection drops and fills again as updates arrive.

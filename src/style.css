@@ -387,8 +387,43 @@ summary {
   margin-top: 1rem;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .startup progress::-webkit-progress-bar {
-    animation: none;
-  }
+
+.field-panel p {
+  margin: 0 16px 16px;
+  color: var(--muted);
+}
+
+.field-status {
+  list-style: none;
+  margin: 0;
+  padding: 0 16px;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+
+.field-status:not(:empty) {
+  padding-bottom: 16px;
+}
+
+.field-status li {
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.field-event {
+  font-weight: 600;
+}
+
+.field-event[data-event="MATCH_START"] {
+  color: var(--accent);
+}
+
+.field-details {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }

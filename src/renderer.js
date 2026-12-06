@@ -150,9 +150,58 @@ async function run(fn, description = "") {
     display();
   }
 }
+const fieldStatus = new Map();
+const fieldLabels = {
+  MATCH_LOAD: "Match Loaded", MATCH_START: "Match Started",
+  MATCH_ABORT: "Match Aborted", MATCH_COMMIT: "Result Committed",
+  MATCH_POST: "Result Posted",
+};
+const fieldTime = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
+function displayFields() {
+  const empty = el("field-empty");
+  empty.hidden = fieldStatus.size > 0;
+  empty.textContent = current.scoring
+    ? "Waiting for FTC Live field updates."
+    : "Connect to FTC Live to see field updates.";
+  const cards = [...fieldStatus.values()].sort((a, b) => a.field - b.field).map((update) => {
+    const card = document.createElement("li");
+    const title = document.createElement("strong");
+    title.textContent = "Field ID " + update.field;
+    const status = document.createElement("span");
+    status.className = "field-event";
+    status.dataset.event = update.event;
+    status.textContent = fieldLabels[update.event];
+    const details = document.createElement("span");
+    details.className = "field-details";
+    details.textContent = (update.name || "Match " + update.number) +
+      " · " + update.event + " · " + fieldTime.format(update.timestamp);
+    details.title = new Date(update.timestamp).toISOString();
+    card.append(title, status, details);
+    if (update.red != null) {
+      const score = document.createElement("span");
+      score.textContent = "Red " + update.red + " · Blue " + update.blue;
+      card.append(score);
+    }
+    return card;
+  });
+  el("field-status").replaceChildren(...cards);
+}
+window.ftc.on("field", (update) => {
+  const previous = fieldStatus.get(update.field);
+  if (!current.scoring || (previous && (
+    previous.timestamp > update.timestamp ||
+    JSON.stringify(previous) === JSON.stringify(update)
+  ))) return;
+  fieldStatus.delete(update.field);
+  fieldStatus.set(update.field, update);
+  if (fieldStatus.size > 16) fieldStatus.delete(fieldStatus.keys().next().value);
+  displayFields();
+});
 window.ftc.on("status", (s) => {
   current = s;
   if (!s.output) program = undefined;
+  if (!s.scoring) fieldStatus.clear();
+  displayFields();
   display();
 });
 window.ftc.on("program", (n) => {
@@ -243,6 +292,7 @@ async function initialize() {
         el(key + i).value = f[key];
     });
     el("path").textContent = dataPath;
+    displayFields();
     display();
     el("console").hidden = false;
     el("console").inert = false;

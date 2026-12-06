@@ -114,6 +114,15 @@ async function press(c, f) {
       "Companion did not confirm a configured button (HTTP " + r.status + ")",
     );
 }
+const fieldEvents = new Set([
+  "MATCH_LOAD", "MATCH_START", "MATCH_ABORT", "MATCH_COMMIT", "MATCH_POST",
+]);
+const fieldPayloads = new Set([
+  "ApiV2UpdateMatchPayload",
+  "ApiV2UpdateMatchInitPayload",
+  "ApiV2UpdateMatchResultsPayload",
+]);
+
 class Engine extends EventEmitter {
   constructor(
     c,
@@ -161,10 +170,24 @@ class Engine extends EventEmitter {
       this.log("Ignored invalid JSON");
       return;
     }
-    if (!m || m.updateType !== "MATCH_START") {
-      return;
-    }
+    if (!m || !fieldEvents.has(m.updateType)) return;
     const p = m.payload;
+    if (
+      fieldPayloads.has(p?.type) &&
+      Number.isInteger(p.field) && p.field >= 0 && p.field <= 2147483647 &&
+      Number.isInteger(p.number) &&
+      Number.isSafeInteger(m.updateTime) && m.updateTime > 0 &&
+      m.updateTime <= 8640000000000000
+    ) {
+      this.emit("field", {
+        field: p.field, number: p.number, event: m.updateType,
+        timestamp: m.updateTime,
+        name: typeof p.shortName === "string" ? p.shortName.slice(0, 80) : "",
+        ...(Number.isInteger(p.redScore) && Number.isInteger(p.blueScore)
+          ? { red: p.redScore, blue: p.blueScore } : {}),
+      });
+    }
+    if (m.updateType !== "MATCH_START") return;
     this.log("MATCH_START " + JSON.stringify(m));
     if (
       !p ||

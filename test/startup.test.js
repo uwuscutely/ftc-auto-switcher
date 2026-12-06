@@ -15,7 +15,7 @@ test("startup keeps controls unavailable through a load failure and retry", asyn
   const elements = new Map();
   const element = () => ({
     parentElement: {}, classList: { toggle() {} },
-    add() {}, append() {}, focus() {}, addEventListener() {},
+    add() {}, append() {}, replaceChildren() {}, focus() {}, addEventListener() {},
   });
   const get = (id) => {
     if (!elements.has(id)) elements.set(id, element());
