@@ -1,6 +1,6 @@
 {
   "name": "ftc-auto-switcher",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "private": true,
   "description": "FTC Live MATCH_START camera control",
   "author": "FTC Auto Switcher",
@@ -31,7 +31,8 @@
       "target": "portable"
     },
     "portable": {
-      "artifactName": "FTC-AutoSwitcher-${version}-win-x64.exe"
+      "artifactName": "FTC-AutoSwitcher-${version}-win-x64.exe",
+      "splashImage": "assets/portable-loading.bmp"
     },
     "directories": {
       "output": "release"
