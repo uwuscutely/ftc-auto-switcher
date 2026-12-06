@@ -18,7 +18,7 @@
           <span class="mark"><img src="icons/switch-camera.svg" alt="" /></span>
           <div>
             <h1>FTC Auto Switcher</h1>
-            <span class="version">Camera Control · v1.3.5</span>
+            <span class="version">Camera Control · v1.3.6</span>
           </div>
         </div>
         <strong id="armed">Switching Off</strong>
@@ -44,11 +44,13 @@
             /></label>
             <div class="event">
               <label
-                >Event Code<input id="code" list="events" /><datalist
-                  id="events"
-                ></datalist></label
+                >Event Code<input id="code" /></label
               ><button type="button" id="discover">Find Events</button>
             </div>
+            <label id="events-box" class="event-results" hidden>
+              Discovered Events
+              <select id="events"></select>
+            </label>
           </section>
           <section>
             <h3>Camera Output</h3>

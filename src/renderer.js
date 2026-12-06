@@ -176,7 +176,23 @@ function displayFields() {
     details.textContent = (update.name || "Match " + update.number) +
       " · " + update.event + " · " + fieldTime.format(update.timestamp);
     details.title = new Date(update.timestamp).toISOString();
-    card.append(title, status, details);
+    const routing = document.createElement("span");
+    routing.className = "field-routing";
+    const mapping = saved?.fields.find((field) => field.raw === update.field);
+    if (!mapping) {
+      routing.textContent = "Unmapped Field";
+    } else if (saved.mode === "companion") {
+      routing.textContent = mapping.label + " Camera · Companion " +
+        [mapping.page, mapping.row, mapping.column].join(" / ");
+    } else if (saved.mode === "monitor") {
+      routing.textContent = mapping.label + " Camera · Monitor Only";
+    } else {
+      const onProgram = current.output && mapping.input === program;
+      routing.textContent = mapping.label + " Camera · HDMI " + mapping.input +
+        (onProgram ? " · ATEM Program" : "");
+      if (onProgram) card.classList.add("on-program");
+    }
+    card.append(title, status, routing, details);
     if (update.red != null) {
       const score = document.createElement("span");
       score.textContent = "Red " + update.red + " · Blue " + update.blue;
@@ -205,7 +221,9 @@ window.ftc.on("status", (s) => {
   display();
 });
 window.ftc.on("program", (n) => {
+  if (program === n) return;
   program = n;
+  displayFields();
   display();
 });
 const lines = [];
@@ -226,6 +244,7 @@ window.ftc.on("log", (line) => {
 });
 el("settings").addEventListener("submit", (e) => e.preventDefault());
 el("settings").addEventListener("input", (e) => {
+  if (e.target.id === "host") el("events-box").hidden = true;
   if (["host", "code", "raw0", "raw1"].includes(e.target.id))
     el("verified").checked = false;
   if (!dirty && current.armed)
@@ -235,20 +254,30 @@ el("settings").addEventListener("input", (e) => {
   dirty = true;
   display();
 });
+el("events").onchange = () => {
+  const code = el("events").value;
+  if (code) {
+    el("code").value = code;
+    el("code").dispatchEvent(new Event("input", { bubbles: true }));
+  }
+};
 el("discover").onclick = () =>
   run(async () => {
     const { events } = await action("discover", el("host").value.trim());
     el("events").replaceChildren(
+      new Option("Select an Event", ""),
       ...events.map((code) => new Option(code, code)),
     );
+    el("events-box").hidden = events.length === 0;
     if (events.length === 1 && !el("code").value) {
       el("code").value = events[0];
       el("code").dispatchEvent(new Event("input", { bubbles: true }));
     }
+    el("events").value = events.includes(el("code").value) ? el("code").value : "";
     el("message").textContent = events.length
       ? "Found " +
         events.length +
-        " event code(s). Choose one in the Event Code box."
+        " event code(s)."
       : "No events returned. Enter a code manually if known.";
     el("code").focus();
   }, "Finding events…");

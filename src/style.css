@@ -423,3 +423,77 @@ summary {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+
+.event-results {
+  margin-top: 9px;
+}
+
+select {
+  cursor: pointer;
+}
+
+select:hover {
+  border-color: #848f9e;
+}
+
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    align-items: center;
+    gap: 8px;
+  }
+
+  select::picker-icon {
+    content: "";
+    width: 7px;
+    height: 7px;
+    margin: 0 3px 4px auto;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+  }
+
+  select:open::picker-icon {
+    transform: rotate(225deg);
+    margin-block: 4px 0;
+  }
+
+  select::picker(select) {
+    margin-top: 4px;
+    padding: 4px;
+    border: 1px solid #4b525e;
+    border-radius: 8px;
+    background: #1c1f26;
+    color: #f3f4f7;
+    box-shadow: 0 10px 24px #0008;
+  }
+
+  select option {
+    gap: 8px;
+    min-height: 32px;
+    padding: 5px 8px;
+    border-radius: 5px;
+  }
+
+  select option:hover,
+  select option:focus-visible {
+    background: #383f4b;
+  }
+
+  select option::checkmark {
+    color: var(--accent);
+  }
+}
+
+.field-routing {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.field-status .on-program {
+  border-color: var(--accent);
+}

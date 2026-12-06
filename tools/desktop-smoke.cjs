@@ -15,7 +15,7 @@ async function main() {
   const app = path.resolve(args.shift());
   const hits = [];
   const httpServer = http.createServer((req,res)=>{
-    if(req.url==='/api/v1/events/')return res.end(JSON.stringify({eventCodes:['SCRIM']}));
+    if(req.url==='/api/v1/events/')return res.end(JSON.stringify({eventCodes:['SCRIM','FINAL']}));
     hits.push(req.method+' '+req.url);
     res.end('ok');
   });
@@ -50,7 +50,11 @@ async function main() {
     assert.equal(await evaluate("parseFloat(getComputedStyle(document.querySelector('.field-panel .inside')).paddingTop) > 0"),true);
     await field('host',origin);
     await click('discover');
-    await wait(()=>evaluate("document.getElementById('code').value==='SCRIM'"));
+    await wait(()=>evaluate("!document.getElementById('events-box').hidden"));
+    assert.equal(await evaluate("getComputedStyle(document.getElementById('events')).appearance"), 'base-select');
+    assert.equal(await evaluate("getComputedStyle(document.getElementById('mode'), '::picker(select)').borderTopStyle"), 'solid');
+    await evaluate("document.getElementById('events').value='SCRIM'; document.getElementById('events').dispatchEvent(new Event('change'))");
+    assert.equal(await evaluate("document.getElementById('code').value"), 'SCRIM');
     await field('mode','companion');await field('companion',origin);await field('verified',true);
     const connecting=once(ws,'connection');
     await click('connect');
@@ -68,7 +72,7 @@ async function main() {
     const frame=JSON.stringify({updateType:'MATCH_START',updateTime:Date.now(),payload:{type:'ApiV2UpdateMatchPayload',field:2,number:12,shortName:'Q12'}});
     scoring.send(frame);scoring.send(frame);
     await wait(()=>hits.length===2);
-    await wait(()=>evaluate("document.getElementById('field-status').textContent.includes('Field ID 2') && document.getElementById('field-status').textContent.includes('MATCH_START')"));
+    await wait(()=>evaluate("document.getElementById('field-status').textContent.includes('Field ID 2') && document.getElementById('field-status').textContent.includes('MATCH_START') && document.getElementById('field-status').textContent.includes('Field 2 Camera · Companion 1 / 0 / 1')"));
     await wait(()=>evaluate("document.getElementById('log').innerText.includes('AUTO confirmed')"));
     assert.deepEqual(hits,['POST /api/location/1/0/0/press','POST /api/location/1/0/1/press']);
     await click('disarm');

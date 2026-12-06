@@ -23,7 +23,7 @@ The helper uses USB-only discovery and the first mix/effects block. It starts on
 
 ## Field Status
 
-The Field Status panel displays the most recent match update received for each raw field ID. It shows the match name or number, API event type, time and scores when present in the message. Use the raw field IDs to verify the camera mapping. The panel clears when the scoring connection drops and fills again as updates arrive.
+The Field Status panel displays the most recent match update received for each raw field ID. It shows the match name or number, API event type, time and scores when present in the message. Each card shows the saved camera route or Unmapped Field. In ATEM modes, it highlights the route when the switcher reports that HDMI input on program. Use the raw field IDs to verify the camera mapping. The panel clears when the scoring connection drops and fills again as updates arrive.
 
 ## Scoring Message Warnings
 
