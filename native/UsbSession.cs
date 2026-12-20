@@ -1,39 +1,78 @@
 using System;
 using System.Diagnostics;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Runtime.InteropServices;
-using System.Reflection;
 
-[assembly: AssemblyTitle("FTC Auto Switcher USB Helper")]
-[assembly: AssemblyProduct("FTC Auto Switcher")]
-[assembly: AssemblyDescription("Blackmagic ATEM USB control for FTC Auto Switcher")]
-
-// One process owns one USB session. All stdout records are single lines.
+namespace Ftc
+{
+// One session per Electron utility process. SDK calls run on MTA pool threads.
+// Callbacks only set flags, so no SDK or JavaScript re-entry is necessary.
 [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
 public sealed class UsbSession : IBMDSwitcherCallback, IBMDSwitcherMixEffectBlockCallback
 {
+    private IBMDSwitcher device;
     private IBMDSwitcherMixEffectBlock block;
+    private volatile bool disconnected;
+    private int changed;
 
     public void Notify(uint change, uint mode)
     {
-        if (change == AtemSdk.Disconnected)
-        {
-            Console.WriteLine("lost USB cable or switcher disconnected.");
-            Environment.Exit(2);
-        }
+        if (change == AtemSdk.Disconnected) disconnected = true;
     }
 
     public void Notify(uint change)
     {
-        if (change == AtemSdk.ProgramInputChanged)
-        {
-            try { Console.WriteLine("program " + ProgramInput()); }
-            catch (COMException) { Console.WriteLine("lost Could not read the USB program input."); }
-        }
+        if (change == AtemSdk.ProgramInputChanged) Interlocked.Exchange(ref changed, 1);
     }
+
+    private void CheckConnected()
+    {
+        if (disconnected) throw new COMException("USB cable or switcher disconnected.");
+    }
+
+    public bool Disconnected { get { return disconnected; } }
+    public bool HasChange { get { return Interlocked.Exchange(ref changed, 0) != 0; } }
+    public bool MissingRuntime { get; private set; }
+
+    public Task<string> Connect()
+    {
+        return Task.Run(() => {
+            try
+            {
+                OpenDevice();
+                return ProgramInput().ToString();
+            }
+            catch (Exception e)
+            {
+                if (e.HResult != unchecked((int)0x80040154)) throw;
+                MissingRuntime = true;
+                return "Install Blackmagic ATEM Switchers 11.0.1 software on this PC, then select Save & Connect.";
+            }
+        });
+    }
+
+    public Task<long> ReadProgram()
+    {
+        return Task.Run(() => ProgramInput());
+    }
+
+    public Task<string> Switch(int input, bool auto)
+    {
+        return Task.Run(() => {
+            CheckConnected();
+            if (input < 1 || input > 4) throw new ArgumentOutOfRangeException("input");
+            try { SwitchInput(input, auto); }
+            catch (InvalidOperationException e) { return e.Message; }
+            CheckConnected();
+            return String.Empty;
+        });
+    }
+
 
     private long ProgramInput()
     {
+        CheckConnected();
         long current;
         block.GetProgramInput(out current);
         return current;
@@ -70,12 +109,13 @@ public sealed class UsbSession : IBMDSwitcherCallback, IBMDSwitcherMixEffectBloc
             throw new InvalidOperationException("Select BKGD under Next Transition on the ATEM before using ATEM Auto.");
     }
 
-    private static bool WaitFor(Func<bool> condition, int timeoutMs)
+    private bool WaitFor(Func<bool> condition, int timeoutMs)
     {
         var time = Stopwatch.StartNew();
         while (!condition())
         {
             if (time.ElapsedMilliseconds >= timeoutMs) return false;
+            CheckConnected();
             Thread.Sleep(25);
         }
         return true;
@@ -97,6 +137,7 @@ public sealed class UsbSession : IBMDSwitcherCallback, IBMDSwitcherMixEffectBloc
             if (PreviewInput() != input)
                 throw new InvalidOperationException("The ATEM preview input changed before AUTO.");
             if (ProgramInput() == input) return;
+            CheckConnected();
             block.PerformAutoTransition();
         }
         else
@@ -110,16 +151,14 @@ public sealed class UsbSession : IBMDSwitcherCallback, IBMDSwitcherMixEffectBloc
                 " but the ATEM reports program input " + ProgramInput() + ".");
     }
 
-    private void Run()
+    private void OpenDevice()
     {
         var discovery = (IBMDSwitcherDiscovery)new CBMDSwitcherDiscovery();
-        IBMDSwitcher device;
         uint reason = 0;
         try { discovery.ConnectTo(String.Empty, out device, out reason); }
         catch (COMException)
         {
-            Console.WriteLine("lost USB connection failed (" + reason.ToString("X8") + "). Check the cable and ATEM Software Control.");
-            return;
+            throw new COMException("USB connection failed (" + reason.ToString("X8") + "). Check the cable and ATEM Software Control.");
         }
         Guid iid = typeof(IBMDSwitcherMixEffectBlockIterator).GUID;
         IntPtr pointer;
@@ -132,38 +171,6 @@ public sealed class UsbSession : IBMDSwitcherCallback, IBMDSwitcherMixEffectBloc
         if (block == null) throw new InvalidOperationException("No mix/effects block.");
         device.AddCallback(this);
         block.AddCallback(this);
-        Console.WriteLine("ready " + ProgramInput());
-        string line;
-        while ((line = Console.ReadLine()) != null)
-        {
-            bool auto = line.StartsWith("auto ", StringComparison.Ordinal);
-            int input;
-            if (!Int32.TryParse(auto ? line.Substring(5) : line, out input) || input < 1 || input > 4)
-                throw new InvalidOperationException("Invalid HDMI input.");
-            try
-            {
-                SwitchInput(input, auto);
-                Console.WriteLine("ack " + input);
-            }
-            catch (InvalidOperationException error)
-            {
-                Console.WriteLine("reject " + error.Message);
-            }
-        }
-        GC.KeepAlive(device);
     }
-
-    [MTAThread]
-    public static int Main()
-    {
-        try { new UsbSession().Run(); return 0; }
-        catch (Exception error)
-        {
-            if (error.HResult == unchecked((int)0x80040154))
-                Console.WriteLine("fatal Install Blackmagic ATEM Switchers 11.0.1 software on this PC, then select Save & Connect.");
-            else
-                Console.WriteLine("lost ATEM SDK error: " + error.Message.Replace('\n', ' ').Replace('\r', ' '));
-            return 1;
-        }
-    }
+}
 }

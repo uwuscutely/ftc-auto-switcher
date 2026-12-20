@@ -1,6 +1,6 @@
 {
   "name": "ftc-auto-switcher",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "private": true,
   "description": "FTC Auto Switcher",
   "author": "FTC Auto Switcher",
@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "atem-connection": "^3.9.0",
+    "node-api-dotnet": "0.9.47",
     "ws": "^8.18.0"
   },
   "devDependencies": {
@@ -27,7 +28,8 @@
     "asar": true,
     "files": [
       "src/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/node-api-dotnet/{net8.0*,net9.0*,net10.0*,linux-*,osx-*,win-arm64}/**/*"
     ],
     "win": {
       "target": "portable",
@@ -35,7 +37,7 @@
       "signExecutable": false
     },
     "portable": {
-      "artifactName": "FTC-AutoSwitcher-${version}-win-x64.exe",
+      "artifactName": "FTC-AutoSwitcher-Integrated-${version}-win-x64.exe",
       "splashImage": "assets/portable-loading.bmp"
     },
     "directories": {
@@ -43,9 +45,12 @@
     },
     "extraResources": [
       {
-        "from": "native/bin/atem-usb.exe",
-        "to": "atem-usb.exe"
+        "from": "native/bin/Ftc.Switcher.dll",
+        "to": "Ftc.Switcher.dll"
       }
+    ],
+    "asarUnpack": [
+      "node_modules/node-api-dotnet/**/*"
     ]
   }
 }

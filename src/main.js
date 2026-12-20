@@ -28,7 +28,7 @@ const root = () =>
       (app.isPackaged
         ? path.dirname(process.execPath)
         : app.getPath("userData")),
-    "FTC-AutoSwitcher-data",
+    "FTC-AutoSwitcher-Integrated-data",
   );
 const logoPath = path.join(__dirname, "icons", "app-logo.png");
 function trayIcon(armed) {
@@ -138,10 +138,7 @@ async function start() {
   if (!engine.c.code.trim()) throw Error("Select or enter an event code");
   if (engine.c.mode === "usb") {
     const { UsbOutput } = require("./usb");
-    const executable = app.isPackaged
-      ? path.join(process.resourcesPath, "atem-usb.exe")
-      : path.join(__dirname, "../native/bin/atem-usb.exe");
-    usb = new UsbOutput(executable);
+    usb = new UsbOutput();
     usb.on("state", (ready, message) => {
       outputReady = ready;
       usbMessage = message;

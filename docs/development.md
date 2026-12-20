@@ -23,14 +23,14 @@ npm test
 npm start
 ```
 
-For USB development or packaging, extract the Blackmagic ATEM Switchers SDK 11.0.1 and set the full path to its Windows IDL. The helper build validates the interfaces it uses, generates COM declarations in native/bin, and compiles them with the Windows .NET Framework x64 C# compiler. The packaged app uses the Blackmagic 11.0.1 runtime for USB mode. [Blackmagic SDK and runtime downloads](https://www.blackmagicdesign.com/uk/developer/products/atem/sdk-and-software)
+For USB development or packaging, extract the Blackmagic ATEM Switchers SDK 11.0.1 and set the full path to its Windows IDL. The library build validates the interfaces it uses, generates COM declarations in native/bin, and compiles them with the Windows .NET Framework x64 C# compiler. The packaged app uses the Blackmagic 11.0.1 runtime for USB mode. [Blackmagic SDK and runtime downloads](https://www.blackmagicdesign.com/uk/developer/products/atem/sdk-and-software)
 
 ~~~powershell
 $env:ATEM_SDK_IDL = 'C:\ATEM-SDK\Windows\include\BMDSwitcherAPI.idl'
 npm run build:usb
 ~~~
 
-Run npm run build:usb before trying USB mode with npm start. Packaging builds the helper automatically.
+Run npm run build:usb before trying USB mode with npm start. Packaging builds the library automatically. The app loads Ftc.Switcher.dll from a dedicated Electron utility process, through Microsoft's node-api-dotnet/net472 bridge. The Windows x64 native host and managed assemblies must be unpacked. All SDK calls run on .NET MTA pool threads. Callbacks signal state changes. Control requests and program reads are serialized by the worker.
 
 The project logo, tray icon and portable splash can be regenerated on Windows with tools/build-brand.ps1.
 
@@ -38,10 +38,12 @@ To create an unsigned portable executable in `release/`:
 
 ```powershell
 $env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'
-npm run build -- --config.npmRebuild=false
+npm run build -- --config.npmRebuild=false --publish never
 ```
 
-All sixteen automated tests passed on Windows. They exercise simulated FTC payloads, replay and freshness handling, output and monitor behavior, a loopback scoring WebSocket and mock discovery and Companion HTTP endpoints. USB tests exercise simulated readback, cable loss, reconnect, timeouts and missing-runtime feedback. Endpoint tests require loopback connections. The packaged EXE also passed a desktop smoke test covering event discovery, manual and automatic Companion presses, duplicate suppression and enabling and disabling switching with mock servers.
+The integrated build passed 31 automated tests, covering simulated FTC payloads, replay and freshness handling, switching, mock scoring and Companion endpoints, the USB controller and its worker. A separate development check used a simulated mix/effects block with the managed switching logic to check Cut, Auto, BKGD rejection, program readback and cable loss.
+
+Both Windows packages passed the desktop test with loopback servers, including the offline Ethernet driver and missing Blackmagic software path. To check this last path on a PC without the Blackmagic runtime, set $env:TEST_USB_MISSING_RUNTIME = '1' before running the harness. The app must remain disarmed and show setup guidance. Never point the harness at a live event.
 
 Live scoring frames, field numbering, the ATEM Mini, a running Companion instance and the OBS video path still need a venue rehearsal. Confirm both physical field IDs and test the complete video path before enabling switching at an event.
 
