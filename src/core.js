@@ -10,6 +10,7 @@ const defaults = {
   atemTransition: "cut",
   companion: "http://127.0.0.1:8000",
   verified: false,
+  fieldZero: "ignore",
   fields: [
     { label: "Field 1", raw: 1, input: 1, page: 1, row: 0, column: 0 },
     { label: "Field 2", raw: 2, input: 2, page: 1, row: 0, column: 1 },
@@ -58,9 +59,14 @@ function validate(c) {
       if (!Number.isInteger(f[k]) || f[k] < min || f[k] > max)
         throw Error("Invalid " + k);
   }
+  const fieldZero = c.fieldZero === undefined ? defaults.fieldZero : c.fieldZero;
+  if (!["ignore", "first", "second"].includes(fieldZero))
+    throw Error("Choose a camera or Ignore for Field ID 0");
+  if (ids.has(0) && fieldZero !== "ignore")
+    throw Error("Field ID 0 already has a direct camera mapping");
   const atemTransition = c.atemTransition ?? defaults.atemTransition;
   if (!["cut", "auto"].includes(atemTransition)) throw Error("Invalid ATEM transition");
-  return { ...structuredClone(c), atemTransition };
+  return { ...structuredClone(c), atemTransition, fieldZero };
 }
 function streamURL(c) {
   const u = base(c.host);
@@ -262,6 +268,13 @@ class Engine extends EventEmitter {
     await this.prepareNext(timestamp);
   }
 
+  // Normalize before matching starts, loads, aborts, results and replay keys.
+  // Operator-facing events and activity retain the original FTC Live ID.
+  routedField(raw) {
+    if (raw !== 0 || this.c.fieldZero === "ignore") return raw;
+    return this.c.fields[this.c.fieldZero === "first" ? 0 : 1].raw;
+  }
+
   async receive(raw) {
     // FTC Live can return a plain-text heartbeat reply alongside JSON events.
     if (raw === "pong") return;
@@ -280,7 +293,9 @@ class Engine extends EventEmitter {
       return;
     }
     if (!m || !fieldEvents.has(m.updateType)) return;
-    const p = m.payload;
+    const rawField = m.payload?.field;
+    const field = this.routedField(rawField);
+    const p = field === rawField ? m.payload : { ...m.payload, field };
     if (
       fieldPayloads.has(p?.type) &&
       Number.isInteger(p.field) && p.field >= 0 && p.field <= 2147483647 &&
@@ -289,7 +304,8 @@ class Engine extends EventEmitter {
       m.updateTime <= 8640000000000000
     ) {
       this.emit("field", {
-        field: p.field, number: p.number, event: m.updateType,
+        field: rawField, number: p.number, event: m.updateType,
+        ...(field !== rawField ? { routedField: field } : {}),
         timestamp: m.updateTime,
         name: typeof p.shortName === "string" ? p.shortName.slice(0, 80) : "",
         ...(p.type === "ApiV2UpdateMatchInitPayload" &&
@@ -316,16 +332,19 @@ class Engine extends EventEmitter {
       return;
     }
     const f = this.c.fields.find((x) => x.raw === p.field);
+    if (field !== rawField) this.log("Field ID 0 → " + f.label + " Camera");
     const n = this.now();
     const scope = JSON.stringify([base(this.c.host).origin, this.c.code]);
     const key = scope + "|" + p.field;
+    const rawKey = scope + "|" + rawField;
     const age = n - m.updateTime;
     if (
       age < -1000 ||
       age > 5000 ||
       m.updateTime < (this.ledger[scope] || 0) ||
       m.updateTime <= this.barrier ||
-      m.updateTime <= (this.ledger[key] || 0)
+      m.updateTime <= (this.ledger[key] || 0) ||
+      m.updateTime <= (this.ledger[rawKey] || 0)
     ) {
       this.log("Ignored: stale, duplicate, before switching was enabled, or clock mismatch");
       return;
@@ -337,6 +356,7 @@ class Engine extends EventEmitter {
     }
     // Persist before sending: ambiguous failures are never retried, even after restart.
     this.ledger[key] = m.updateTime;
+    this.ledger[rawKey] = m.updateTime;
     this.ledger[scope] = m.updateTime;
     try {
       this.persist(this.ledger);

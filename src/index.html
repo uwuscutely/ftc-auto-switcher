@@ -18,7 +18,7 @@
           <span class="mark"><img src="icons/app-logo.png" alt="" /></span>
           <div>
             <h1>FTC Auto Switcher</h1>
-            <span class="version">Integrated USB · v1.5.0</span>
+            <span class="version">Integrated USB · v1.6.0</span>
           </div>
         </div>
         <strong id="armed">Switching Off</strong>
@@ -92,6 +92,15 @@
                 <legend>Field 2 Camera</legend>
                 <div id="map1" class="mapping"></div>
               </fieldset>
+            </div>
+            <div class="zero-route">
+              <label for="fieldZero">Field ID 0</label>
+              <select id="fieldZero" aria-describedby="zero-help">
+                <option value="ignore">Ignore</option>
+                <option value="first">Field 1 Camera</option>
+                <option value="second">Field 2 Camera</option>
+              </select>
+              <p id="zero-help" class="caption"></p>
             </div>
             <label class="verify"
               ><input id="verified" type="checkbox" />Field IDs and Scoring

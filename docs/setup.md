@@ -2,9 +2,9 @@
 
 ## Install and Configure
 
-Quit the older app from the tray. Run the Integrated portable EXE directly or extract the entire Integrated fast-start ZIP to a writable folder and run **FTC Auto Switcher.exe**. Keep the extracted files together. Both packages are unsigned Windows x64 builds.
+Quit the older app from the tray. Extract the entire Windows x64 ZIP into a new writable local folder. Open **FTC Auto Switcher.exe** from that folder and keep the extracted files together. The ZIP is unsigned. Only use an approved release on managed computers.
 
-The app stores settings, replay history and logs in **FTC-AutoSwitcher-Integrated-data** beside the EXE. To reuse existing settings, copy the original **FTC-AutoSwitcher-data** folder beside the new EXE under the new name before first launch. Closing the window hides it in the tray. Select **Quit** there to exit. Each launch starts with automatic switching off.
+The app stores settings, replay history and logs in **FTC-AutoSwitcher-Integrated-data** beside the EXE. Before the first launch, copy **FTC-AutoSwitcher-Integrated-data** from your 1.5 installation to the new folder. From older releases, copy **FTC-AutoSwitcher-data** and rename the copy **FTC-AutoSwitcher-Integrated-data**. Closing the window hides it in the tray. Select **Quit** there to exit. Each launch starts with automatic switching off.
 
 1. Connect the OBS PC's Ethernet to the scoring LAN, and keep Wi-Fi for internet. Enter the FTC Live scoring address, including its port if required, for example `http://10.0.0.10`. Use **Find Events** and select a code, or enter the code manually. Nothing is installed on the scoring PC. Event discovery runs only when you request it.
 2. Choose **Monitor Only**, select **Save & Connect**, and coordinate a practice start on each physical field. In Activity, match each physical field to the raw `payload.field` in its `MATCH_START` message. The displayed defaults of 1 and 2 are placeholders. Enter the observed IDs and confirm the verification checkbox. Check that timestamps are consistent with the OBS PC and that the app doesn't report stale or clock mismatch on fresh starts. Sync both machines' clocks with the operators if needed. Rehearse eliminations if you will automate them.
@@ -14,7 +14,15 @@ The app stores settings, replay history and logs in **FTC-AutoSwitcher-Integrate
 
 If scoring can't connect, check that the OBS PC can reach FTC Live over wired Ethernet and that the event code is from that scoring instance. If the Ethernet ATEM stays offline, check the ATEM's network settings and that its Ethernet address is reachable from the OBS PC. Avoid overlapping Ethernet and Wi-Fi subnets if Windows starts sending local traffic via the wrong interface.
 
+## Finals and Field ID 0
+
+Set this up during rehearsal. Under **Camera Output**, leave the two raw field IDs and outputs mapped as usual. Choose **Field 1 Camera** for **Field ID 0** if your scoring station reports finals as 0 and the event uses Field 1. This also works for a different HDMI number or a Companion button. Select **Field 2 Camera** if that is the physical field for those matches. **Ignore** leaves unassigned ID 0 without a camera. If a raw ID above already equals 0, its direct assignment is shown and this selector is disabled.
+
+Recheck your field IDs and scoring clock, confirm verification, and select **Save & Connect**. Check the route in **Field Status** in Monitor Only, then test your output before enabling switching. The log preserves the incoming ID. The rule applies to every ID 0 match and remains saved until changed. A match reported as ID 2 still follows its normal mapping, regardless of playoff round. No switch depends on a name, match number or the length of a break.
+
 ## ATEM USB Setup
+
+The USB library is part of the app archive. There is no separate USB executable or loose Ftc.Switcher.dll to unblock. If Windows still blocks a component, extract a fresh copy from the official release to a local folder and check with your IT administrator.
 
 1. Install [ATEM Switchers 11.0.1 software](https://www.blackmagicdesign.com/support/family/atem-live-production-switchers) on the Windows OBS PC. Connect one powered ATEM Mini with a USB-C data cable. Keep the PC connected to the scoring LAN. Unplug the ATEM Ethernet cable for the rehearsal.
 2. Verify that ATEM Software Control can switch inputs over USB. Close it and check the ATEM capture source in OBS.
@@ -29,7 +37,7 @@ Use **ATEM Transition** in ATEM USB-C or ATEM Ethernet mode. **Cut** switches th
 
 ## Field Status
 
-The Field Status panel displays the most recent match update received for each raw field ID. It shows the match name or number, API event type, time and scores when present in the message. Each card shows the saved camera route or Unmapped Field. In ATEM modes, it highlights the route when the switcher reports that HDMI input on program. Use the raw field IDs to verify the camera mapping. The panel clears when the scoring connection drops and fills again as updates arrive.
+The Field Status panel displays the most recent match update received for each field. An ID 0 assignment shares one card with its selected field, showing the latest reported ID. It shows the match name or number, API event type, time and scores when present in the message. Each card shows the saved camera route or Unmapped Field. In ATEM modes, it highlights the route when the switcher reports that HDMI input on program. Use the raw field IDs to verify the camera mapping. The panel clears when the scoring connection drops and fills again as updates arrive.
 
 ## Scoring Message Warnings
 

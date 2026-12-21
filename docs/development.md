@@ -4,7 +4,7 @@
 
 The versioned API excerpt in `openapi-spec.json` defines `GET /api/v1/events/` → `{eventCodes:[...]}` and the WebSocket `/api/v2/stream/?code=…`. The excerpt contains the two endpoints and their referenced schemas from the FTC Live export. Obtain the full specification from the scoring host at `/openapi/?v=default`. Use a scoring LAN host for both endpoints.
 
-The stream documents near real-time `MATCH_START` updates and millisecond timestamps. The `ApiV2Update` envelope contains `updateType`, `updateTime` and `payload`. The payload union discriminates on `type`, with `ApiV2UpdateMatchPayload` defining integer `field`, integer `number` and optional display `shortName`. The app switches by the raw `field` only. It checks the documented discriminator and does not infer field or tournament phase from the match number or name. It logs the received start payload in Monitor mode so operators can check the wire values.
+The stream documents near real-time `MATCH_START` updates and millisecond timestamps. The `ApiV2Update` envelope contains `updateType`, `updateTime` and `payload`. The payload union discriminates on `type`, with `ApiV2UpdateMatchPayload` defining integer `field`, integer `number` and optional display `shortName`. The app routes by the integer `field`. The optional `fieldZero` setting accepts `ignore`, `first` or `second`. An alias resolves to the configured raw ID before match tracking. Replay protection records the received ID and the resolved ID before dispatch. A direct ID 0 cannot also be an alias. It checks the documented discriminator and does not infer field or tournament phase from the match number or name. It logs the received start payload in Monitor mode so operators can check the wire values.
 
 The API documentation does not establish the physical field numbering, timestamp epoch/skew on this specific scoring build, actual qualification/elimination frames or replay behavior. The app interprets `updateTime` as Unix epoch milliseconds and accepts starts up to five seconds old and one second ahead, at least as recent as the newest accepted start on either field for this event, strictly newer than both the time switching was enabled and the last accepted timestamp for the same scoring origin, event and raw field. A fresh start with a newer timestamp can therefore switch again if the scorekeeper restarts a match. The guard is saved before any command. Events that arrive during another output are dropped and automatic switching turns off. These limits favor leaving the current picture up if delivery is ambiguous.
 
@@ -30,32 +30,32 @@ $env:ATEM_SDK_IDL = 'C:\ATEM-SDK\Windows\include\BMDSwitcherAPI.idl'
 npm run build:usb
 ~~~
 
-Run npm run build:usb before trying USB mode with npm start. Packaging builds the library automatically. The app loads Ftc.Switcher.dll from a dedicated Electron utility process, through Microsoft's node-api-dotnet/net472 bridge. The Windows x64 native host and managed assemblies must be unpacked. All SDK calls run on .NET MTA pool threads. Callbacks signal state changes. Control requests and program reads are serialized by the worker.
+Run npm run build:usb before trying USB mode with npm start. Packaging builds the library automatically. The app loads Ftc.Switcher.dll from a dedicated Electron utility process, through Microsoft's node-api-dotnet/net472 bridge. The Windows x64 bridge stays unpacked. The managed switcher assembly and its SHA-256 digest are bundled in app.asar. Only on USB connection, the app stages this library in a new session directory. The worker verifies it before loading and the parent removes the session files on worker exit. No download flags or system trust settings are changed. All SDK calls run on .NET MTA pool threads. Callbacks signal state changes. Control requests and program reads are serialized by the worker.
 
-The project logo, tray icon and portable splash can be regenerated on Windows with tools/build-brand.ps1.
+The project logo and tray icon can be regenerated on Windows with tools/build-brand.ps1.
 
-To create an unsigned portable executable in `release/`:
+To create the unsigned Windows x64 ZIP in `release/`:
 
 ```powershell
 $env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'
 npm run build -- --config.npmRebuild=false --publish never
 ```
 
-The integrated build passed 31 automated tests, covering simulated FTC payloads, replay and freshness handling, switching, mock scoring and Companion endpoints, the USB controller and its worker. A separate development check used a simulated mix/effects block with the managed switching logic to check Cut, Auto, BKGD rejection, program readback and cable loss.
+Version 1.6.0 passed 38 automated tests, covering simulated FTC payloads, replay and freshness handling, switching, mock scoring and Companion endpoints, the USB controller and its worker. A separate development check used a simulated mix/effects block with the managed switching logic to check Cut, Auto, BKGD rejection, program readback and cable loss.
 
-Both Windows packages passed the desktop test with loopback servers, including the offline Ethernet driver and missing Blackmagic software path. To check this last path on a PC without the Blackmagic runtime, set $env:TEST_USB_MISSING_RUNTIME = '1' before running the harness. The app must remain disarmed and show setup guidance. Never point the harness at a live event.
+The extracted ZIP passed the desktop test with internet download markers on all 591 files. Tests included the field 0 route with duplicate delivery, loopback servers, the offline Ethernet driver and the missing Blackmagic software path. To check this last path on a PC without the Blackmagic runtime, set $env:TEST_USB_MISSING_RUNTIME = '1' before running the harness. The app must remain disarmed and show setup guidance. Never point the harness at a live event.
 
 Live scoring frames, field numbering, the ATEM Mini, a running Companion instance and the OBS video path still need a venue rehearsal. Confirm both physical field IDs and test the complete video path before enabling switching at an event.
 
 ## Repeat the desktop checks
 
-Use a disposable copy of the EXE (or the extracted application folder) in a fresh writable folder. In the source directory after installing dependencies, run the following with the path to that copy. The harness creates a temporary loopback scoring instance and mock Companion. It writes test settings beside the copy. Run hardware rehearsals separately.
+Use a disposable copy of the extracted application folder in a fresh writable folder. In the source directory after installing dependencies, run the following with the path to that copy. The harness creates a temporary loopback scoring instance and mock Companion. It writes test settings beside the copy. Run hardware rehearsals separately.
 
 ~~~powershell
 node tools/desktop-smoke.cjs "C:\test-copy\FTC Auto Switcher.exe"
 ~~~
 
-For startup timing only, set `$env:TIMING_ONLY = '1'` first. The time covers process launch through the first check that the window shows Switching Off and the Connect control is enabled. The check interval is 125 milliseconds. Remove the variable for the full desktop test. The fast-start ZIP is the entire electron-builder `win-unpacked` directory zipped after building. Extract once before timing. Single-file EXEs extract their bundled runtime at launch.
+For startup timing only, set `$env:TIMING_ONLY = '1'` first. The time covers process launch through the first check that the window shows Switching Off and the Connect control is enabled. The check interval is 125 milliseconds. Remove the variable for the full desktop test. Extract once before timing. Version 1.6.0 ships as a ZIP only.
 
 ## Windows performance review, version 1.1.0
 

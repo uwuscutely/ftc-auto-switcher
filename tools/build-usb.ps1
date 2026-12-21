@@ -9,4 +9,10 @@ $source = (Resolve-Path (Join-Path $PSScriptRoot '../native/UsbSession.cs')).Pat
 $interop = Join-Path $outDir 'AtemInterop.g.cs'
 & (Join-Path $PSScriptRoot 'generate-atem-interop.ps1') -Idl $SdkIdl -Output $interop
 & $compiler /target:library /nologo /optimize+ /platform:x64 "/out:$outDir\Ftc.Switcher.dll" $source $interop
-exit $LASTEXITCODE
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$sha = [Security.Cryptography.SHA256]::Create()
+try {
+    $bytes = [IO.File]::ReadAllBytes((Join-Path $outDir 'Ftc.Switcher.dll'))
+    $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant()
+} finally { $sha.Dispose() }
+[IO.File]::WriteAllText((Join-Path $outDir 'Ftc.Switcher.sha256'), $hash)

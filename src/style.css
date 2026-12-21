@@ -225,6 +225,19 @@ legend {
 .mapping label {
   font-size: 12px;
 }
+.zero-route {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 5px 12px;
+  margin-bottom: 14px;
+}
+#zero-help {
+  grid-column: 1 / -1;
+  font-weight: 450;
+  line-height: 1.4;
+  margin: 0;
+}
 .verify {
   font-weight: 450;
   line-height: 1.4;

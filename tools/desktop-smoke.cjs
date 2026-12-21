@@ -60,6 +60,10 @@ async function main() {
     assert.equal(await evaluate("document.getElementById('events-box').hidden"), true);
     assert.equal(await evaluate("document.getElementById('console').firstElementChild.classList.contains('field-panel')"), true);
     await field('mode','companion');await field('companion',origin);await field('verified',true);
+    assert.equal(await evaluate("document.getElementById('fieldZero').value"), 'ignore');
+    await field('fieldZero','first');
+    assert.equal(await evaluate("document.getElementById('verified').checked"),false);
+    await field('verified',true);
     const connecting=once(ws,'connection');
     await click('connect');
     const [scoring]=await connecting;
@@ -99,6 +103,18 @@ async function main() {
     await wait(()=>hits.length===3);
     await wait(()=>evaluate("document.getElementById('log').textContent.includes('NEXT MATCH confirmed: Field 1')"));
     assert.deepEqual(hits,['POST /api/location/1/0/0/press','POST /api/location/1/0/1/press','POST /api/location/1/0/0/press']);
+    const finals = JSON.stringify({
+      updateType:'MATCH_START',updateTime:Date.now(),
+      payload:{type:'ApiV2UpdateMatchPayload',field:0,number:1,shortName:'F1'}
+    });
+    scoring.send(finals);
+    scoring.send(finals);
+    await wait(()=>hits.length===4);
+    await wait(()=>evaluate("Array.from(document.querySelectorAll('#field-status li')).some(card=>card.textContent.includes('Field ID 0') && card.textContent.includes('Field 1 Camera · Companion 1 / 0 / 0') && card.textContent.includes('F1'))"));
+    assert.equal(await evaluate("document.getElementById('armed').innerText"),'Switching On');
+    assert.equal(hits[3], 'POST /api/location/1/0/0/press');
+    assert.equal((await evaluate("window.ftc.action('load')")).config.fieldZero,'first');
+    console.log('Final on field 0 routed to Field 1 once, switching stayed on.');
     await click('disarm');
     await wait(()=>evaluate("document.getElementById('armed').innerText==='Switching Off'"));
     await click('disconnect');
@@ -106,7 +122,7 @@ async function main() {
     await wait(()=>evaluate("document.getElementById('progress').position === 0"));
     const refused=await evaluate("window.ftc.action('manual',0)");
     assert.equal(refused.ok,false);
-    assert.equal(hits.length,3);
+    assert.equal(hits.length,4);
     console.log('Disconnected manual cut refused by UI and controller.');
     await wait(()=>evaluate("!document.getElementById('connect').disabled"));
     await field('mode','atem');
@@ -127,7 +143,7 @@ async function main() {
       await click('connect');
       await wait(() => evaluate("document.getElementById('usb-help').innerText.includes('Install Blackmagic')"));
       assert.equal(await evaluate("document.getElementById('arm').disabled && document.getElementById('manual0').disabled"), true);
-      assert.equal(hits.length, 3);
+      assert.equal(hits.length, 4);
       await click('disconnect');
       console.log('USB setup guidance visible, switching disabled, and no fallback press.');
     }

@@ -1,6 +1,6 @@
 {
   "name": "ftc-auto-switcher",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "description": "FTC Auto Switcher",
   "author": "FTC Auto Switcher",
@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test",
-    "build": "electron-builder --win portable --x64",
+    "build": "electron-builder --win zip --x64",
     "build:usb": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-usb.ps1",
     "prebuild": "npm run build:usb"
   },
@@ -29,28 +29,21 @@
     "files": [
       "src/**/*",
       "package.json",
-      "!node_modules/node-api-dotnet/{net8.0*,net9.0*,net10.0*,linux-*,osx-*,win-arm64}/**/*"
+      "!node_modules/node-api-dotnet/{net8.0*,net9.0*,net10.0*,linux-*,osx-*,win-arm64}/**/*",
+      "native/bin/Ftc.Switcher.dll",
+      "native/bin/Ftc.Switcher.sha256"
     ],
     "win": {
-      "target": "portable",
+      "target": "zip",
       "icon": "assets/app-icon.ico",
       "signExecutable": false
-    },
-    "portable": {
-      "artifactName": "FTC-AutoSwitcher-Integrated-${version}-win-x64.exe",
-      "splashImage": "assets/portable-loading.bmp"
     },
     "directories": {
       "output": "release"
     },
-    "extraResources": [
-      {
-        "from": "native/bin/Ftc.Switcher.dll",
-        "to": "Ftc.Switcher.dll"
-      }
-    ],
     "asarUnpack": [
       "node_modules/node-api-dotnet/**/*"
-    ]
+    ],
+    "artifactName": "FTC-AutoSwitcher-${version}-win-x64.zip"
   }
 }

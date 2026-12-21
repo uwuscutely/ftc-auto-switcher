@@ -4,8 +4,19 @@ const path = require("node:path");
 
 function launchUsb() {
   const { app, utilityProcess } = require("electron");
-  return utilityProcess.fork(path.join(__dirname, "usb-worker.js"),
-    app.isPackaged ? [process.resourcesPath] : [], { serviceName: "FTC ATEM USB" });
+  const workerPath = path.join(__dirname, "usb-worker.js");
+  const options = { serviceName: "FTC ATEM USB" };
+  if (!app.isPackaged) return utilityProcess.fork(workerPath, [], options);
+  const { prepareLibrary } = require("./usb-library");
+  const library = prepareLibrary(path.join(__dirname, "../native/bin"), app.getPath("temp"));
+  try {
+    const worker = utilityProcess.fork(workerPath, [process.resourcesPath, library.file], options);
+    worker.once("exit", library.cleanup);
+    return worker;
+  } catch (error) {
+    library.cleanup();
+    throw error;
+  }
 }
 
 class UsbOutput extends EventEmitter {

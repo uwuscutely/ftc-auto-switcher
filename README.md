@@ -1,12 +1,16 @@
-# FTC Auto Switcher 1.5.0 · Integrated USB
+# FTC Auto Switcher 1.6.0
 
 FTC Auto Switcher changes field cameras on FTC Live match starts and can cue the next loaded field after results are posted or three minutes after a match starts. It runs on the Windows x64 OBS PC and supports Blackmagic ATEM over USB or Ethernet, Bitfocus Companion, and a Monitor Only mode for rehearsal.
 
-## Start the app
+## Download and run
 
-[Download the Windows x64 release](https://github.com/uwuscutely/ftc-auto-switcher/releases/tag/v1.5.0). Quit the older app from the tray first. Launch the Integrated portable EXE, or extract the entire Integrated fast-start ZIP and open **FTC Auto Switcher.exe**. USB-C control runs inside the application using a bundled library. The app loads it only when you connect in USB mode.
+[Download the Windows x64 ZIP](https://github.com/uwuscutely/ftc-auto-switcher/releases/download/v1.6.0/FTC-AutoSwitcher-1.6.0-win-x64.zip). Extract it once to a local folder. Run **FTC Auto Switcher.exe** there every time. Keep the extracted files together.
 
-Settings are separate in **FTC-AutoSwitcher-Integrated-data**. To reuse settings, close both apps and copy the original **FTC-AutoSwitcher-data** folder beside the new EXE under that new name before the first run. Keep the original folder in place. Switching starts off.
+To upgrade, quit the previous version from the tray and copy its **FTC-AutoSwitcher-Integrated-data** folder beside the new EXE before first launch. For versions earlier than 1.5, copy **FTC-AutoSwitcher-data** and name the copy **FTC-AutoSwitcher-Integrated-data**.
+
+## Finals reported as field 0
+
+If your event uses the Field 1 camera for matches reported as field 0, set **Camera Output → Field ID 0 → Field 1 Camera** before enabling switching. Keep your normal raw IDs. The rule works throughout the event and follows your Field 1 HDMI input or Companion button. Field 2 is also available. Leave **Ignore** selected if your event does not use this convention. A direct assignment of raw ID 0 takes priority.
 
 ## Set Up
 

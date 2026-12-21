@@ -32,6 +32,7 @@ for (let index = 0; index < 2; index++) {
 }
 function value() {
   const data = Object.fromEntries(names.map((k) => [k, el(k).value.trim()]));
+  data.fieldZero = el("fieldZero").disabled ? "ignore" : el("fieldZero").value;
   data.verified = el("verified").checked;
   data.fields = [0, 1].map((i) => ({
     label: "Field " + (i + 1),
@@ -46,6 +47,19 @@ function value() {
 }
 function display() {
   const mode = el("mode").value;
+  const directZero = [0, 1].find((i) => {
+    const raw = el("raw" + i).value;
+    return raw !== "" && Number(raw) === 0;
+  });
+  const zero = el("fieldZero");
+  zero.disabled = directZero !== undefined;
+  if (zero.disabled) zero.value = directZero === 0 ? "first" : "second";
+  el("zero-help").textContent = zero.disabled
+    ? "Field ID 0 is already assigned above."
+    : zero.value === "ignore"
+      ? "If FTC Live reports finals as field 0, choose the camera used for finals."
+      : "Every match reported as field 0 uses the Field " +
+        (zero.value === "first" ? "1" : "2") + " camera, including finals.";
   el("usb-help").hidden = mode !== "usb";
   el("usb-help").textContent = current.mode === "usb" && current.usbMessage
     ? current.usbMessage : "Connect one ATEM by USB-C to this PC, then select Save & Connect.";
@@ -185,7 +199,7 @@ function displayFields() {
     details.title = new Date(update.timestamp).toISOString();
     const routing = document.createElement("span");
     routing.className = "field-routing";
-    const mapping = saved?.fields.find((field) => field.raw === update.field);
+    const mapping = saved?.fields.find((field) => field.raw === (update.routedField ?? update.field));
     if (!mapping) {
       routing.textContent = "Unmapped Field";
     } else if (saved.mode === "companion") {
@@ -244,7 +258,8 @@ function displayFields() {
   }
 }
 window.ftc.on("field", (update) => {
-  const previous = fieldStatus.get(update.field);
+  const key = update.routedField ?? update.field;
+  const previous = fieldStatus.get(key);
   if (!current.scoring || (previous && (
     previous.timestamp > update.timestamp ||
     JSON.stringify(previous.lastUpdate) === JSON.stringify(update)
@@ -255,10 +270,11 @@ window.ftc.on("field", (update) => {
   const match = sameMatch && !reloaded ? previous : {};
   const started = update.event === "MATCH_START";
   const freshStart = started && (match.phase !== "MATCH_START" || !match.startedAt);
-  fieldStatus.delete(update.field);
-  fieldStatus.set(update.field, {
+  fieldStatus.delete(key);
+  fieldStatus.set(key, {
     ...match,
     ...update,
+    routedField: key,
     name: update.name || match.name,
     phase: matchPhases.has(update.event) ? update.event : match.phase,
     startedAt: freshStart ? update.timestamp : match.startedAt,
@@ -300,7 +316,9 @@ window.ftc.on("log", (line) => {
 el("settings").addEventListener("submit", (e) => e.preventDefault());
 el("settings").addEventListener("input", (e) => {
   if (e.target.id === "host") el("events-box").hidden = true;
-  if (["host", "code", "raw0", "raw1"].includes(e.target.id))
+  if (["raw0", "raw1"].includes(e.target.id) && el("fieldZero").disabled)
+    el("fieldZero").value = "ignore";
+  if (["host", "code", "raw0", "raw1", "fieldZero"].includes(e.target.id))
     el("verified").checked = false;
   if (!dirty && current.armed)
     action("disarm").catch((err) => {
@@ -373,6 +391,7 @@ async function initialize() {
     saved = config;
     current.mode = config.mode;
     for (const name of names) el(name).value = config[name];
+    el("fieldZero").value = config.fieldZero;
     el("verified").checked = config.verified;
     config.fields.forEach((f, i) => {
       for (const key of ["raw", "input", "page", "row", "column"])

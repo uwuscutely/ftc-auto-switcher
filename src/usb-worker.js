@@ -2,11 +2,13 @@
 const path = require("node:path");
 
 // The packaged CLR needs real paths to its assemblies, outside the ASAR.
-function openSession(resources) {
+function openSession(resources, file) {
+  const bundle = path.join(__dirname, "../native/bin");
+  if (resources) require("./usb-library").checkLibrary(file, bundle);
   const net = resources
     ? require(path.join(resources, "app.asar.unpacked", "node_modules", "node-api-dotnet", "net472.js"))
     : require("node-api-dotnet/net472");
-  net.load(path.join(resources || path.join(__dirname, "../native/bin"), "Ftc.Switcher.dll"));
+  net.load(resources ? file : path.join(bundle, "Ftc.Switcher.dll"));
   return new net.Ftc.UsbSession();
 }
 
@@ -32,6 +34,8 @@ async function runSession(port, createSession) {
   try {
     session = createSession();
   } catch (e) {
+    if (/0x80131515/i.test(e.message))
+      return stop("Windows blocked a USB component. Extract the official ZIP to a local folder. If it is still blocked, contact your IT administrator.", "fatal");
     return stop("Cannot load USB control. Check .NET Framework 4.7.2 or later and the app files. " + e.message, "fatal");
   }
   try {
@@ -67,6 +71,6 @@ async function runSession(port, createSession) {
 }
 
 if (process.parentPort) {
-  runSession(process.parentPort, () => openSession(process.argv[2]));
+  runSession(process.parentPort, () => openSession(process.argv[2], process.argv[3]));
 }
 module.exports = { runSession };
