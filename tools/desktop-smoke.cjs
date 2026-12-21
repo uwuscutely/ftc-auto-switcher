@@ -14,12 +14,20 @@ async function main() {
   const args = process.argv.slice(2);
   const app = path.resolve(args.shift());
   const hits = [];
+  const obs = await require('./obs-fixture.cjs')();
   const httpServer = http.createServer((req,res)=>{
     if(req.url==='/api/v1/events/')return res.end(JSON.stringify({eventCodes:['SCRIM','FINAL']}));
     hits.push(req.method+' '+req.url);
     res.end('ok');
   });
-  const ws = new WebSocketServer({server:httpServer,path:'/api/v2/stream/'});
+  const ws = new WebSocketServer({noServer:true});
+  const audience = new WebSocketServer({noServer:true});
+  httpServer.on('upgrade',(req,socket,head)=>{
+    const target = req.url.startsWith('/stream/display/command/') ? audience :
+      req.url.startsWith('/api/v2/stream/') ? ws : null;
+    if(!target)return socket.destroy();
+    target.handleUpgrade(req,socket,head,client=>target.emit('connection',client,req));
+  });
   httpServer.listen(0,'127.0.0.1');await once(httpServer,'listening');
   const origin='http://127.0.0.1:'+httpServer.address().port;
   const free=http.createServer();free.listen(0,'127.0.0.1');await once(free,'listening');
@@ -64,9 +72,24 @@ async function main() {
     await field('fieldZero','first');
     assert.equal(await evaluate("document.getElementById('verified').checked"),false);
     await field('verified',true);
+    await evaluate("document.querySelector('.ceremony-settings summary').click()");
+    await field('ceremony-enabled',true);
+    await click('nyc');
+    assert.equal(await evaluate("document.getElementById('breaks').value"),'8, 9, 10');
+    await field('use-obs',true);
+    await field('obs-port',obs.port);
+    await field('obs-password','demo-password');
+    await click('scenes');
+    await wait(()=>evaluate("!document.getElementById('scenes').disabled"));
+    const sceneText = await evaluate("document.getElementById('scene-result').textContent || document.getElementById('message').textContent");
+    assert.match(sceneText, /2 scenes/);
+    await wait(()=>evaluate("!document.getElementById('connect').disabled"));
+    assert.deepEqual(obs.changes,[]);
+    const audienceConnected=once(audience,'connection');
     const connecting=once(ws,'connection');
     await click('connect');
     const [scoring]=await connecting;
+    const [screen]=await audienceConnected;
     await wait(()=>evaluate("document.getElementById('status').innerText.includes('Scoring Connected')"));
     await wait(()=>evaluate("document.getElementById('progress').position === 1 && document.getElementById('phase').innerText.includes('Listening')"));
     scoring.send('pong');
@@ -115,6 +138,37 @@ async function main() {
     assert.equal(hits[3], 'POST /api/location/1/0/0/press');
     assert.equal((await evaluate("window.ftc.action('load')")).config.fieldZero,'first');
     console.log('Final on field 0 routed to Field 1 once, switching stayed on.');
+    await wait(()=>evaluate("document.getElementById('log').innerText.includes('AUTO confirmed: Field 1')"));
+    const play=(updateType,shortName,number,field=1)=>scoring.send(JSON.stringify({
+      updateType,updateTime:Date.now(),payload:{type:updateType==='MATCH_POST'?'ApiV2UpdateMatchResultsPayload':'ApiV2UpdateMatchPayload',shortName,number,field}
+    }));
+    const cue=(type,index)=>screen.send(JSON.stringify({type,index,params:{},init:false,ts:Date.now(),field:0}));
+    play('MATCH_START','M8',108);
+    await wait(()=>hits.length===5);
+    await wait(()=>evaluate("document.getElementById('log').innerText.includes('Awards scheduled after M8')"));
+    play('MATCH_POST','M8',108);
+    await wait(()=>obs.current==='Awards' && hits.length===6);
+    await wait(()=>evaluate("document.getElementById('coverage').textContent==='Ceremony Active'"));
+    assert.equal(hits[5],'POST /api/location/1/0/2/press');
+    cue('SHOW_AWARD',1);
+    cue('SHOW_BLANK',2);
+    play('MATCH_LOAD','M9',109,2);
+    await delay(150);
+    assert.equal(hits.length,6);
+    play('MATCH_START','M9',109,2);
+    await wait(()=>obs.current==='Matches' && hits.length===7);
+    await delay(150);
+    play('MATCH_ABORT','M9',109,2);
+    await wait(()=>evaluate("document.getElementById('field-status').textContent.includes('MATCH_ABORT')"));
+    cue('SHOW_SELECTION',3);
+    await wait(()=>obs.current==='Awards' && hits.length===8);
+    await delay(150);
+    await click('resume0');
+    await wait(()=>obs.current==='Matches' && hits.length===9);
+    assert.deepEqual(obs.changes,['Awards','Matches','Awards','Matches']);
+    assert.equal(await evaluate("document.getElementById('armed').innerText"),'Switching On');
+    assert.ok(!JSON.stringify(await evaluate("window.ftc.action('load')")).includes('demo-password'));
+    console.log('Scheduled break, center camera, OBS return, alliance selection and early return passed.');
     await click('disarm');
     await wait(()=>evaluate("document.getElementById('armed').innerText==='Switching Off'"));
     await click('disconnect');
@@ -122,7 +176,7 @@ async function main() {
     await wait(()=>evaluate("document.getElementById('progress').position === 0"));
     const refused=await evaluate("window.ftc.action('manual',0)");
     assert.equal(refused.ok,false);
-    assert.equal(hits.length,4);
+    assert.equal(hits.length,9);
     console.log('Disconnected manual cut refused by UI and controller.');
     await wait(()=>evaluate("!document.getElementById('connect').disabled"));
     await field('mode','atem');
@@ -143,7 +197,7 @@ async function main() {
       await click('connect');
       await wait(() => evaluate("document.getElementById('usb-help').innerText.includes('Install Blackmagic')"));
       assert.equal(await evaluate("document.getElementById('arm').disabled && document.getElementById('manual0').disabled"), true);
-      assert.equal(hits.length, 4);
+      assert.equal(hits.length, 9);
       await click('disconnect');
       console.log('USB setup guidance visible, switching disabled, and no fallback press.');
     }
@@ -154,6 +208,8 @@ async function main() {
       debug.close();
     }
     for(const client of ws.clients) client.terminate();
+    for(const client of audience.clients) client.terminate();
+    audience.close(); obs.close();
     ws.close(); httpServer.close();
     await Promise.race([once(appProcess,'exit'),delay(4000)]);
     if(appProcess.exitCode===null) {

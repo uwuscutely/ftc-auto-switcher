@@ -18,7 +18,7 @@
           <span class="mark"><img src="icons/app-logo.png" alt="" /></span>
           <div>
             <h1>FTC Auto Switcher</h1>
-            <span class="version">Integrated USB · v1.6.0</span>
+            <span class="version">Camera Control · v1.7.0</span>
           </div>
         </div>
         <strong id="armed">Switching Off</strong>
@@ -107,6 +107,44 @@
               Clock Verified in Monitor Mode</label
             >
           </section>
+          <details class="ceremony-settings">
+            <summary>Awards &amp; Alliance Selection <span id="ceremony-summary">Off</span></summary>
+            <div class="ceremony-body">
+              <label class="verify"><input type="checkbox" id="ceremony-enabled" />Enable Ceremony Controls</label>
+              <div id="ceremony-options" hidden>
+                <label>Enter Awards After These Playoff Results
+                  <input id="breaks" maxlength="250" placeholder="8, 9, 10" autocomplete="off" />
+                </label>
+                <p class="caption">Use commas. 8 means M8, never Q8. Add F1 for Final 1. Leave blank for display or operator cues only.</p>
+                <button type="button" id="nyc">Use NYC Example · 8, 9, 10</button>
+                <label class="verify"><input type="checkbox" id="follow-display" />Follow FTC Live Audience Display</label>
+                <p class="caption">Enter on alliance selection, awards or advancement. Blank screens hold the current view.</p>
+                <label class="verify"><input type="checkbox" id="use-center" />Switch to Center Camera</label>
+                <div id="center-map" class="mapping">
+                  <label id="center-hdmi">Center HDMI<select id="center-input"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+                  <label>Page<input type="number" id="center-page" min="1" max="99" /></label>
+                  <label>Row<input type="number" id="center-row" min="0" max="31" /></label>
+                  <label>Column<input type="number" id="center-column" min="0" max="31" /></label>
+                </div>
+                <label class="verify"><input type="checkbox" id="use-obs" />Switch OBS Program Scenes</label>
+                <div id="obs-options" hidden>
+                  <div class="obs-connection">
+                    <label>Local Port<input type="number" id="obs-port" min="1" max="65535" /></label>
+                    <label>Password<input type="password" autocomplete="off" id="obs-password" /></label>
+                  </div>
+                  <p class="caption">OBS WebSocket v5 on this PC. The password stays in memory for this session.</p>
+                  <button type="button" id="scenes">Read Scenes</button>
+                  <span id="scene-result" role="status" class="caption"></span>
+                  <datalist id="scene-names"></datalist>
+                  <div class="scene-pair">
+                    <label>Match Scene<input id="match-scene" list="scene-names" /></label>
+                    <label>Awards Scene<input id="award-scene" list="scene-names" /></label>
+                  </div>
+                  <p class="caption">The awards scene covers all ceremonies. Each match start restores the match scene if needed.</p>
+                </div>
+              </div>
+            </div>
+          </details>
           <div class="actions">
             <button type="button" id="connect" class="primary">
               Save &amp; Connect</button
@@ -134,6 +172,16 @@
                 <p id="reason"></p>
                 <button id="arm" class="primary">Enable Switching</button
                 ><button id="disarm" hidden>Disable Switching</button>
+              </div>
+              <div id="ceremony-controls" hidden>
+                <h3 id="coverage">Match Coverage</h3>
+                <p id="ceremony-status" class="caption" role="status"></p>
+                <button type="button" id="enter-ceremony">Start Ceremony</button>
+                <div id="early-return" class="cuts" hidden>
+                  <button type="button" id="resume0">Return to Field 1</button>
+                  <button type="button" id="resume1">Return to Field 2</button>
+                </div>
+                <p class="caption">Stay armed. The next match start restores match coverage.</p>
               </div>
               <h3>Manual Camera Control</h3>
               <div class="cuts">

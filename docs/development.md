@@ -12,6 +12,14 @@ The API documentation does not establish the physical field numbering, timestamp
 - [Companion endpoint implementation](https://github.com/bitfocus/companion/blob/main/companion/lib/Service/HttpApi.ts)
 - [Sofie ATEM Connection](https://github.com/Sofie-Automation/sofie-atem-connection)
 
+## Ceremony integration
+
+The v2 match stream remains authoritative. Camera mappings use field IDs. For ceremony scheduling only, the operator's list uses explicit M and F labels from shortName. A number alone in the payload never determines tournament phase. Only a matching, fresh MATCH_POST following a tracked start may trigger a scheduled break.
+
+The optional internal display socket at /stream/display/command/?code=… and its audience registration are based on the installed FTC Live 8.1.0 BIOBUZZ audience client. The application does not send scoring commands. Never print display payloads, which may include unrevealed recipients. Test SHOW_SELECTION, SHOW_AWARD and SHOW_ADVANCEMENT in Monitor Only on the deployed version. Initialization, stale and pre-connection frames are ignored. Receipt of a command does not guarantee the physical projector is showing it.
+
+The local [OBS WebSocket v5 protocol](https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md) runs over the existing ws dependency. Each request uses a bounded localhost session. GetSceneList reads available scenes and current Program. SetCurrentProgramScene runs only for a different requested scene. Authentication is session-only. Tests use tools/obs-fixture.cjs on a random loopback port.
+
 ## Build and test from source
 
 On Windows x64 with Node.js 24 and npm, open PowerShell in this folder. Installation and packaging may download dependencies. Running the built app against the LAN does not require internet.
@@ -41,9 +49,9 @@ $env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'
 npm run build -- --config.npmRebuild=false --publish never
 ```
 
-Version 1.6.0 passed 38 automated tests, covering simulated FTC payloads, replay and freshness handling, switching, mock scoring and Companion endpoints, the USB controller and its worker. A separate development check used a simulated mix/effects block with the managed switching logic to check Cut, Auto, BKGD rejection, program readback and cable loss.
+Version 1.7.0 passed 48 automated tests, covering simulated FTC payloads, replay and freshness handling, switching, mock scoring and Companion endpoints, the USB controller and its worker. A separate development check used a simulated mix/effects block with the managed switching logic to check Cut, Auto, BKGD rejection, program readback and cable loss.
 
-The extracted ZIP passed the desktop test with internet download markers on all 591 files. Tests included the field 0 route with duplicate delivery, loopback servers, the offline Ethernet driver and the missing Blackmagic software path. To check this last path on a PC without the Blackmagic runtime, set $env:TEST_USB_MISSING_RUNTIME = '1' before running the harness. The app must remain disarmed and show setup guidance. Never point the harness at a live event.
+The extracted ZIP passed the desktop test with internet download markers on all 591 files. Tests included mock OBS v5, an awards break, an early return, a simulated audience display, and the field 0 route with duplicate delivery, loopback servers, the offline Ethernet driver and the missing Blackmagic software path. To check this last path on a PC without the Blackmagic runtime, set $env:TEST_USB_MISSING_RUNTIME = '1' before running the harness. The app must remain disarmed and show setup guidance. Never point the harness at a live event.
 
 Live scoring frames, field numbering, the ATEM Mini, a running Companion instance and the OBS video path still need a venue rehearsal. Confirm both physical field IDs and test the complete video path before enabling switching at an event.
 
@@ -55,7 +63,7 @@ Use a disposable copy of the extracted application folder in a fresh writable fo
 node tools/desktop-smoke.cjs "C:\test-copy\FTC Auto Switcher.exe"
 ~~~
 
-For startup timing only, set `$env:TIMING_ONLY = '1'` first. The time covers process launch through the first check that the window shows Switching Off and the Connect control is enabled. The check interval is 125 milliseconds. Remove the variable for the full desktop test. Extract once before timing. Version 1.6.0 ships as a ZIP only.
+For startup timing only, set `$env:TIMING_ONLY = '1'` first. The time covers process launch through the first check that the window shows Switching Off and the Connect control is enabled. The check interval is 125 milliseconds. Remove the variable for the full desktop test. Extract once before timing. Version 1.7.0 ships as a ZIP only.
 
 ## Windows performance review, version 1.1.0
 

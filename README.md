@@ -1,12 +1,16 @@
-# FTC Auto Switcher 1.6.0
+# FTC Auto Switcher 1.7.0
 
 FTC Auto Switcher changes field cameras on FTC Live match starts and can cue the next loaded field after results are posted or three minutes after a match starts. It runs on the Windows x64 OBS PC and supports Blackmagic ATEM over USB or Ethernet, Bitfocus Companion, and a Monitor Only mode for rehearsal.
 
 ## Download and run
 
-[Download the Windows x64 ZIP](https://github.com/uwuscutely/ftc-auto-switcher/releases/download/v1.6.0/FTC-AutoSwitcher-1.6.0-win-x64.zip). Extract it once to a local folder. Run **FTC Auto Switcher.exe** there every time. Keep the extracted files together.
+[Download the Windows x64 ZIP](https://github.com/uwuscutely/ftc-auto-switcher/releases/download/v1.7.0/FTC-AutoSwitcher-1.7.0-win-x64.zip). Extract it once to a local folder. Run **FTC Auto Switcher.exe** there every time. Keep the extracted files together.
 
 To upgrade, quit the previous version from the tray and copy its **FTC-AutoSwitcher-Integrated-data** folder beside the new EXE before first launch. For versions earlier than 1.5, copy **FTC-AutoSwitcher-data** and name the copy **FTC-AutoSwitcher-Integrated-data**.
+
+## Awards and alliance selection
+
+Expand **Awards & Alliance Selection** to configure playoff breaks, the center camera and two local OBS Program scenes. The NYC example uses M8, M9 and M10. Follow the FTC Live display for unscheduled presentations, or start one manually. A fresh match start returns to match coverage. These features are opt-in. [Setup and rehearsal](docs/setup.md#awards-and-alliance-selection).
 
 ## Finals reported as field 0
 

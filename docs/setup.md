@@ -14,6 +14,27 @@ The app stores settings, replay history and logs in **FTC-AutoSwitcher-Integrate
 
 If scoring can't connect, check that the OBS PC can reach FTC Live over wired Ethernet and that the event code is from that scoring instance. If the Ethernet ATEM stays offline, check the ATEM's network settings and that its Ethernet address is reachable from the OBS PC. Avoid overlapping Ethernet and Wi-Fi subnets if Windows starts sending local traffic via the wrong interface.
 
+## Awards and Alliance Selection
+
+The [FIRST FTC Live Setup Guide](https://ftc-resources.firstinspires.org/ftc/event/scoring-setup#page=27) describes built-in playoff breaks. The scorekeeper presents each group of awards. Confirm your bracket and run of show with the scorekeeper. A scheduled break, the first award slide and the emcee finishing can be three different moments.
+
+### Before opening the doors
+
+1. In OBS, make two scenes using the existing ATEM capture source. In your match scene, set the framing for the bottom score bar. In the awards scene, use the full picture without the match overlay. Test both scenes in OBS. The switcher changes Program scenes and leaves the layout and transition settings to OBS.
+2. In OBS on this same PC go to **Tools → WebSocket Server Settings**. Enable the server, keep authentication on, and note the port and password. See [OBS Remote Control Guide](https://obsproject.com/kb/remote-control-guide).
+3. In FTC Auto Switcher expand **Awards & Alliance Selection**, then check **Enable Ceremony Controls**. Use **Use NYC Example** for `8, 9, 10` or enter your own list. These are the playoff labels M8, M9 and M10. Add 11 only if confirmed. F1 means Final 1. A blank list disables scheduled cues. Check the labels in Monitor Only before the event. The switcher never assumes that qualification 8, practice 8 or an unlabeled number 8 is a playoff.
+4. Select **Switch to Center Camera** and set the actual HDMI input (default 3) or Companion button. Check the button in Companion first. You can turn this option off for OBS-only ceremonies.
+5. Select **Switch OBS Program Scenes**. Enter the OBS WebSocket port (default 4455) and password. Click **Read Scenes**, then select or type the exact names of both scenes. The password stays in memory and must be entered again after restarting. You can turn OBS off for camera-only operation.
+6. **Follow FTC Live Audience Display** listens for alliance selection, awards and advancement. It works independently of the configured list. Turn it off to use only posted results and operator cues. Test in Monitor Only before relying on this internal FTC Live 8.1.0 interface. Display connection loss leaves match automation and scheduled breaks available.
+7. Verify field IDs and clock, including **Field ID 0** for finals. Select your live output, then **Save & Connect**. With OBS enabled this checks both scenes without switching. Enable switching only when ready. Test **Start Ceremony** and **Return to Field 1** before going live. These controls change live outputs and stay armed.
+
+### During the show
+
+- A fresh result post for a tracked, configured playoff match starts the break. Match commit, abort, a loaded match or the three-minute timer cannot start a scheduled ceremony. A scheduled match waits for its results instead of taking the timer shortcut.
+- A fresh display presentation may also start coverage outside an active match. Opening a tab is insufficient. Repeated awards, blank screens, videos, match previews and match loads keep the ceremony on air.
+- **Return to Field 1** or **Return to Field 2** restores the match scene and camera early, ignoring more display cues until the next start. Otherwise wait for a fresh match start. No timer guesses when the emcee is done. A match start checks OBS Program and requests the match scene only if different. For an unmapped field during a ceremony, OBS returns but the camera stays put. Check the mapping before going live.
+- Ordinary manual camera switches still disarm automation. A scoring or output failure can also disarm it. Check OBS Program and the switcher before enabling again. Camera and OBS commands are independent and one can succeed while the other fails.
+
 ## Finals and Field ID 0
 
 Set this up during rehearsal. Under **Camera Output**, leave the two raw field IDs and outputs mapped as usual. Choose **Field 1 Camera** for **Field ID 0** if your scoring station reports finals as 0 and the event uses Field 1. This also works for a different HDMI number or a Companion button. Select **Field 2 Camera** if that is the physical field for those matches. **Ignore** leaves unassigned ID 0 without a camera. If a raw ID above already equals 0, its direct assignment is shown and this selector is disabled.

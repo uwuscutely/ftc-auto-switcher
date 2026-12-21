@@ -538,3 +538,21 @@ select:hover {
 #atem-transition-help {
   margin: 6px 0 0;
 }
+
+.ceremony-settings {
+  margin: 0 20px 15px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #16191f;
+}
+.ceremony-settings summary { padding: 11px 12px; font-size: 14px; font-weight: 650; }
+#ceremony-summary { float: right; color: var(--accent); }
+.ceremony-body { padding: 0 12px 12px; }
+.ceremony-body .verify, #ceremony-options, #center-map, #obs-options, .scene-pair { margin-top: 12px; }
+.ceremony-body .caption, #ceremony-controls p { margin: 6px 0; line-height: 1.45; font-weight: 400; }
+.obs-connection, .scene-pair { display:grid; gap:10px; grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+.obs-connection { grid-template-columns: 96px minmax(0,1fr); }
+#ceremony-controls { border-left: 3px solid var(--accent); padding: 4px 12px; margin: 16px 0; }
+#ceremony-controls h3 { margin:0; }
+#ceremony-controls button { width:100%; }
+#ceremony-status, #scene-result { overflow-wrap:anywhere; }

@@ -2,7 +2,9 @@
 const { EventEmitter } = require("node:events");
 const http = require("node:http");
 const https = require("node:https");
+const { ceremonyDefaults, validateCeremony, scheduled } = require("./ceremonies");
 const defaults = {
+  ceremony: ceremonyDefaults,
   host: "http://10.0.0.10",
   code: "",
   mode: "monitor",
@@ -66,7 +68,7 @@ function validate(c) {
     throw Error("Field ID 0 already has a direct camera mapping");
   const atemTransition = c.atemTransition ?? defaults.atemTransition;
   if (!["cut", "auto"].includes(atemTransition)) throw Error("Invalid ATEM transition");
-  return { ...structuredClone(c), atemTransition, fieldZero };
+  return { ...structuredClone(c), atemTransition, fieldZero, ceremony: validateCeremony(c.ceremony) };
 }
 function streamURL(c) {
   const u = base(c.host);
@@ -146,6 +148,7 @@ class Engine extends EventEmitter {
     {
       now = Date.now,
       send = async () => {},
+      scene = async () => { throw Error("OBS unavailable"); },
       persist = () => {},
       ledger = {},
     } = {},
@@ -154,6 +157,10 @@ class Engine extends EventEmitter {
     this.c = validate(c);
     this.now = now;
     this.send = send;
+    this.scene = scene;
+    this.ceremony = false;
+    this.generation = 0;
+    this.holdDisplay = false;
     this.persist = persist;
     this.ledger = ledger;
     this.armed = false;
@@ -167,6 +174,8 @@ class Engine extends EventEmitter {
     this.emit("log", s);
   }
   disarm(reason = "Operator") {
+    this.generation++;
+    this.ceremony = false;
     this.armed = false;
     this.barrier = this.now();
     this.clearPreparation();
@@ -179,7 +188,10 @@ class Engine extends EventEmitter {
       throw Error("Verify raw field IDs and timestamps in monitor mode first");
     if (this.busy) throw Error("Wait for current command");
     this.barrier = this.now();
+    this.holdDisplay = false;
     this.armed = true;
+    this.generation++;
+    this.ceremony = false;
     this.clearPreparation();
     this.log("Switching On: waiting for the next match start");
   }
@@ -189,6 +201,62 @@ class Engine extends EventEmitter {
     this.preparationReadyAt = undefined;
     this.loaded.clear();
     this.fieldCueTime.clear();
+  }
+
+  async beginCeremony(reason, timestamp = this.now()) {
+    const c = this.c.ceremony;
+    if (!this.armed || !this.connected || !c.enabled || this.c.mode === "monitor")
+      throw Error("Enable ceremony controls and switching first.");
+    if (this.ceremony) return;
+    if (this.busy) {
+      this.log("Ceremony cue skipped during a switch. Use Center Camera when ready.");
+      return;
+    }
+    const scope = JSON.stringify([base(this.c.host).origin, this.c.code]);
+    const key = scope + "|ceremony";
+    if (timestamp <= (this.ledger[key] || 0) || timestamp < (this.ledger[scope] || 0)) return;
+    this.ledger[key] = timestamp;
+    try { this.persist(this.ledger); }
+    catch { this.disarm("Cannot persist replay guard"); return; }
+    this.clearPreparation();
+    this.ceremony = true;
+    this.log("Ceremony started · " + reason);
+    const center = { label: "Center Camera", input: c.input, page: c.page, row: c.row, column: c.column };
+    const job = this.output(c.center ? center : null, "CEREMONY", c.obs ? c.awardScene : null);
+    this.ceremonyJob = job;
+    try { await job; }
+    finally { if (this.ceremonyJob === job) this.ceremonyJob = null; }
+  }
+
+  async resumeField(index) {
+    if (!this.armed || !this.connected || !this.ceremony || this.busy ||
+        !Number.isInteger(index) || !this.c.fields[index]) throw Error("Wait for an active ceremony.");
+    this.ceremony = false;
+    this.holdDisplay = true;
+    const c = this.c.ceremony;
+    await this.output(this.c.fields[index], "RETURN", c.obs ? c.matchScene : null);
+  }
+
+  async displayCue(raw, connectedAt) {
+    if (!this.c.ceremony.enabled || !this.c.ceremony.display || !this.connected) return;
+    let cue;
+    try { cue = JSON.parse(raw); } catch { return; }
+    const now = this.now();
+    if (!["SHOW_AWARD", "SHOW_ADVANCEMENT", "SHOW_SELECTION"].includes(cue?.type) ||
+        cue.init !== false || !Number.isSafeInteger(cue.index) || cue.index < 0 ||
+        !Number.isSafeInteger(cue.ts) || cue.ts <= Math.max(this.barrier, connectedAt) ||
+        cue.ts > now + 1000 || now - cue.ts > 5000 ||
+        !Number.isInteger(cue.field) || cue.field < 0 ||
+        !cue.params || typeof cue.params !== "object" || Array.isArray(cue.params)) return;
+    // Award data can include unrevealed recipients. Never log the payload.
+    if (this.ceremony || this.holdDisplay) return;
+    this.log("Audience display · " + cue.type);
+    if (!this.armed || this.c.mode === "monitor") return;
+    if (this.activeMatch && (!this.activeMatch.finished || cue.ts <= this.activeMatch.startedAt)) {
+      this.log("Display cue ignored while a match is active.");
+      return;
+    }
+    await this.beginCeremony(cue.type, cue.ts);
   }
 
   async allowPreparation(timestamp) {
@@ -240,10 +308,19 @@ class Engine extends EventEmitter {
       age < -1000 || age > 5000
     ) return;
 
+    if (this.ceremony) return;
     const { field } = payload;
+    if (type === "MATCH_COMMIT" && sameMatch(this.activeMatch, payload) &&
+        timestamp >= this.activeMatch.startedAt) this.activeMatch.finished = true;
     if (type === "MATCH_POST") {
       if (!sameMatch(this.activeMatch, payload) || timestamp < this.activeMatch.startedAt ||
           this.preparationReadyAt !== undefined) return;
+      this.activeMatch.finished = true;
+      const match = { shortName: this.activeMatch.shortName || payload.shortName };
+      if (scheduled(this.c.ceremony, match)) {
+        await this.beginCeremony("Result posted · " + match.shortName, timestamp);
+        return;
+      }
       await this.allowPreparation(timestamp);
       return;
     }
@@ -342,6 +419,7 @@ class Engine extends EventEmitter {
       age < -1000 ||
       age > 5000 ||
       m.updateTime < (this.ledger[scope] || 0) ||
+      m.updateTime < (this.ledger[scope + "|ceremony"] || 0) ||
       m.updateTime <= this.barrier ||
       m.updateTime <= (this.ledger[key] || 0) ||
       m.updateTime <= (this.ledger[rawKey] || 0)
@@ -349,7 +427,9 @@ class Engine extends EventEmitter {
       this.log("Ignored: stale, duplicate, before switching was enabled, or clock mismatch");
       return;
     }
-    if (!f) {
+    const restoreOnly = !f && this.ceremony && this.c.ceremony.obs &&
+      rawField >= 0 && rawField <= 2147483647;
+    if (!f && !restoreOnly) {
       if (this.armed && this.connected) this.clearPreparation();
       this.log("Ignored: unmapped raw field " + p.field);
       return;
@@ -368,31 +448,52 @@ class Engine extends EventEmitter {
       this.log("Observed only");
       return;
     }
+    if (this.ceremonyJob) {
+      const generation = this.generation;
+      await this.ceremonyJob;
+      if (!this.armed || generation !== this.generation || !this.connected || this.ledger[scope] > m.updateTime) return;
+      if (this.now() - m.updateTime > 5000) {
+        this.disarm("Delayed match start expired. Check the camera and OBS.");
+        return;
+      }
+    }
     if (this.busy) {
       this.disarm("Overlapping command; event dropped");
       return;
     }
     clearTimeout(this.preparationTimer);
-    const active = this.activeMatch = { ...p, startedAt: m.updateTime };
+    this.ceremony = false;
+    this.holdDisplay = false;
+    if (restoreOnly) {
+      this.clearPreparation();
+      this.log("Unmapped field " + rawField + ". Restoring only the OBS match scene. Check the camera.");
+      await this.output(null, "AUTO", this.c.ceremony.matchScene);
+      return;
+    }
+    const active = this.activeMatch = { ...p, startedAt: m.updateTime, finished: false };
     this.preparationReadyAt = undefined;
     const deadline = m.updateTime + preparationDelay;
-    this.preparationTimer = setTimeout(() => {
+    if (scheduled(this.c.ceremony, active) || (this.c.ceremony.enabled && this.c.ceremony.breaks.trim() && !active.shortName)) {
+      this.log(active.shortName ? "Awards scheduled after " + active.shortName + " posts. Next-field timer paused." :
+        "No match label. Waiting for posted results before preparing the next field.");
+    } else this.preparationTimer = setTimeout(() => {
       if (!this.armed || !this.connected || this.activeMatch !== active) return;
       this.log("Three minutes since start; preparing the next field");
       this.allowPreparation(deadline).catch((error) => {
         this.disarm("Next-match timer failed: " + error.message);
       });
     }, Math.max(0, deadline - this.now()));
-    this.preparationTimer.unref?.();
+    this.preparationTimer?.unref?.();
     if (m.updateTime >= (this.fieldCueTime.get(p.field) || 0)) {
       this.fieldCueTime.set(p.field, m.updateTime);
       this.loaded.delete(p.field);
     } else if (sameMatch(this.loaded.get(p.field), p)) {
       this.loaded.delete(p.field);
     }
-    await this.output(f, "AUTO");
+    const c = this.c.ceremony;
+    await this.output(f, "AUTO", c.enabled && c.obs ? c.matchScene : null);
   }
-  async output(f, reason) {
+  async output(f, reason, scene = null) {
     if (this.busy) throw Error("Command already in progress");
     if (this.c.mode === "monitor") {
       this.log("SIMULATION only: " + f.label + " → HDMI " + f.input);
@@ -400,8 +501,17 @@ class Engine extends EventEmitter {
     }
     this.busy = true;
     try {
-      await this.send(this.c, f);
-      this.log(reason + " confirmed: " + f.label);
+      if (scene) {
+        const generation = this.generation;
+        const permitted = () => this.armed && this.connected && generation === this.generation;
+        const jobs = [this.scene(scene, permitted)];
+        if (f) jobs.push(this.send(this.c, f));
+        const results = await Promise.allSettled(jobs);
+        const failure = results.find(result => result.status === "rejected");
+        if (failure) throw failure.reason;
+        this.log("OBS · " + results[0].value);
+      } else if (f) await this.send(this.c, f);
+      this.log(reason + " confirmed: " + (f?.label || scene));
     } catch (e) {
       this.disarm("Output error: " + e.message);
       this.log("No retry and no fallback; outcome may be unknown");

@@ -30,9 +30,42 @@ for (let index = 0; index < 2; index++) {
     el("map" + index).append(label);
   }
 }
+const ceremonyIds = {
+  enabled: "ceremony-enabled", display: "follow-display", breaks: "breaks", center: "use-center",
+  input: "center-input", page: "center-page", row: "center-row", column: "center-column",
+  obs: "use-obs", port: "obs-port", matchScene: "match-scene", awardScene: "award-scene",
+};
+function ceremonyUI(mode) {
+  const enabled = el("ceremony-enabled").checked;
+  el("ceremony-summary").textContent = enabled ? "On" : "Off";
+  el("ceremony-options").hidden = !enabled;
+  el("center-map").hidden = !el("use-center").checked;
+  el("center-hdmi").hidden = mode === "companion";
+  for (const name of ["page", "row", "column"])
+    el("center-" + name).parentElement.hidden = mode !== "companion";
+  el("obs-options").hidden = !el("use-obs").checked;
+  el("scenes").disabled = pending || current.armed;
+  el("ceremony-controls").hidden = !saved?.ceremony.enabled;
+  el("coverage").textContent = current.ceremony ? "Ceremony Active" : "Ceremony Controls";
+  el("ceremony-status").textContent = [
+    saved?.ceremony.display && "Display · " + (current.displayPhase || "Off"),
+    saved?.ceremony.obs && "OBS · " + (current.obsStatus || "Off"),
+    saved?.ceremony.breaks && "After · " + saved.ceremony.breaks,
+  ].filter(Boolean).join("  /  ");
+  el("early-return").hidden = !current.ceremony;
+  el("enter-ceremony").hidden = !!current.ceremony;
+  for (const index of [0, 1]) el("resume" + index).disabled = dirty || pending || !current.ceremony;
+  el("enter-ceremony").disabled = dirty || pending || !current.armed || current.ceremony;
+}
 function value() {
   const data = Object.fromEntries(names.map((k) => [k, el(k).value.trim()]));
   data.fieldZero = el("fieldZero").disabled ? "ignore" : el("fieldZero").value;
+  data.ceremony = {};
+  for (const [key,id] of Object.entries(ceremonyIds)) {
+    const type = typeof saved.ceremony[key];
+    data.ceremony[key] = type === "boolean" ? el(id).checked :
+      type === "number" ? Number(el(id).value) : el(id).value.trim();
+  }
   data.verified = el("verified").checked;
   data.fields = [0, 1].map((i) => ({
     label: "Field " + (i + 1),
@@ -47,6 +80,7 @@ function value() {
 }
 function display() {
   const mode = el("mode").value;
+  ceremonyUI(mode);
   const directZero = [0, 1].find((i) => {
     const raw = el("raw" + i).value;
     return raw !== "" && Number(raw) === 0;
@@ -106,7 +140,9 @@ function display() {
   }
   el("arm").hidden = !!current.armed;
   el("disarm").hidden = !current.armed;
-  el("reason").textContent = current.armed
+  el("reason").textContent = current.ceremony
+    ? "Holding ceremony coverage until the next match starts."
+    : current.armed
     ? "Match starts select their field camera. A posted result or three minutes since start cues the next loaded field."
     : dirty
       ? "Save your settings to use this configuration."
@@ -357,6 +393,18 @@ el("discover").onclick = () =>
       : "No events returned. Enter a code manually if known.";
     el("code").focus();
   }, "Finding events…");
+el("nyc").onclick = () => {
+  el("breaks").value = "8, 9, 10";
+  el("breaks").dispatchEvent(new Event("input", { bubbles: true }));
+};
+el("scenes").onclick = () => run(async () => {
+  const result = await action("scenes", { port: Number(el("obs-port").value), password: el("obs-password").value });
+  el("scene-names").replaceChildren(...result.scenes.map(name => new Option(name, name)));
+  el("scene-result").textContent = result.scenes.length + " scenes · Program is " + result.current;
+}, "Reading OBS scenes…");
+for (const index of [0, 1])
+  el("resume" + index).onclick = () => run(() => action("resume", index), "Returning to match coverage…");
+el("enter-ceremony").onclick = () => run(() => action("ceremony"), "Starting ceremony…");
 el("connect").onclick = () =>
   run(async () => {
     const previous = value();
@@ -365,7 +413,7 @@ el("connect").onclick = () =>
       saved = previous;
       dirty = JSON.stringify(value()) !== JSON.stringify(previous);
     }
-    if (!dirty) await action("connect");
+    if (!dirty) await action("connect", previous.ceremony.obs ? el("obs-password").value : "");
   }, "Applying connection settings…");
 el("disconnect").onclick = () => run(() => action("disconnect"));
 el("arm").onclick = () => run(() => action("arm"));
@@ -391,6 +439,10 @@ async function initialize() {
     saved = config;
     current.mode = config.mode;
     for (const name of names) el(name).value = config[name];
+    for (const [key,id] of Object.entries(ceremonyIds)) {
+      const setting = config.ceremony[key];
+      el(id)[typeof setting === "boolean" ? "checked" : "value"] = setting;
+    }
     el("fieldZero").value = config.fieldZero;
     el("verified").checked = config.verified;
     config.fields.forEach((f, i) => {

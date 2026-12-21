@@ -11,6 +11,7 @@ const fs = require("node:fs"),
   path = require("node:path");
 const { defaults, validate, discover, press, Engine } = require("./core");
 
+let audience, displayPhase = "Off", obsPassword = "", obsStatus = "Off";
 let win,
   tray,
   engine,
@@ -82,6 +83,7 @@ function status() {
     scoring: !!engine?.connected,
     output: outputReady,
     mode: engine?.c.mode,
+    ceremony: engine?.ceremony, displayPhase, obsStatus,
     usbMessage,
     scoringPhase,
     retrySeconds,
@@ -92,6 +94,11 @@ function status() {
 }
 async function stop() {
   scoringPhase = "offline";
+  audience?.stop();
+  audience = null;
+  displayPhase = "Off";
+  obsStatus = "Off";
+  obsPassword = "";
   if (engine) {
     engine.connected = false;
     engine.disarm("Connection stopped");
@@ -133,9 +140,52 @@ function connectScoring() {
   );
   stream.start();
 }
-async function start() {
+function connectDisplay() {
+  const { ScoringStream } = require("./scoring");
+  const stream = audience = new ScoringStream(engine.c, { audience: true });
+  let opened = Infinity;
+  stream.on("connecting", () => { displayPhase = "Connecting"; status(); });
+  stream.on("connected", () => {
+    opened = Date.now();
+    displayPhase = "Connected";
+    log("Audience display connected. Waiting for fresh commands.");
+  });
+  stream.on("disconnected", () => {
+    opened = Infinity;
+    displayPhase = "Retrying";
+    log("Audience display offline. Scheduled breaks and match starts still work.");
+  });
+  stream.on("notice", () => log("Audience display connection error."));
+  stream.on("update", data => engine.displayCue(data, opened).catch(e => log(e.message)));
+  stream.start();
+}
+
+async function obsRequest(port, password, target, permitted) {
+  return require("./obs").obsScene(port, password, target, permitted);
+}
+
+async function switchScene(target, permitted) {
+  try {
+    const result = await obsRequest(engine.c.ceremony.port, obsPassword, target, permitted);
+    if (permitted()) obsStatus = result;
+    return result;
+  } catch (e) {
+    obsStatus = "Check OBS";
+    throw e;
+  }
+}
+
+async function start(password) {
   await stop();
   if (!engine.c.code.trim()) throw Error("Select or enter an event code");
+  const c = engine.c.ceremony;
+  if (c.enabled && c.obs && engine.c.mode !== "monitor") {
+    const { scenes } = await obsRequest(c.port, password);
+    if (![c.matchScene, c.awardScene].every(name => scenes.includes(name)))
+      throw Error("Check both scene names in OBS. Use Read Scenes to refresh the list.");
+    obsPassword = password;
+    obsStatus = "Scenes verified";
+  }
   if (engine.c.mode === "usb") {
     const { UsbOutput } = require("./usb");
     usb = new UsbOutput();
@@ -193,6 +243,7 @@ async function start() {
     );
   }
   connectScoring();
+  if (c.enabled && c.display) connectDisplay();
 }
 async function send(c, f) {
   if (c.mode === "usb" && usb) return usb.cut(f.input, c.atemTransition);
@@ -252,6 +303,7 @@ app.whenReady().then(() => {
   }
   engine = new Engine(c, {
     send,
+    scene: switchScene,
     ledger,
     persist: (v) => write("replay.json", v),
   });
@@ -309,6 +361,7 @@ app.whenReady().then(() => {
             dataPath: root(),
             state: {
               armed: engine.armed,
+              ceremony: engine.ceremony, displayPhase, obsStatus,
               scoring: engine.connected,
               output: outputReady,
               usbMessage,
@@ -329,7 +382,7 @@ app.whenReady().then(() => {
         case "discover":
           return { ok: true, events: await discover({ host: arg }) };
         case "connect":
-          await start();
+          await start(typeof arg === "string" ? arg : "");
           break;
         case "disconnect":
           await stop();
@@ -340,6 +393,17 @@ app.whenReady().then(() => {
           break;
         case "disarm":
           engine.disarm();
+          break;
+        case "scenes":
+          if (engine.armed || typeof arg?.password !== "string") throw Error("Disable switching before reading scenes.");
+          return { ok: true, ...(await obsRequest(arg.port, arg.password)) };
+        case "resume":
+          if (!outputReady) throw Error("Connect the output first");
+          await engine.resumeField(arg);
+          break;
+        case "ceremony":
+          if (!outputReady) throw Error("Connect the output first");
+          await engine.beginCeremony("Operator");
           break;
         case "manual":
           if (engine.c.mode !== "monitor" && !outputReady)

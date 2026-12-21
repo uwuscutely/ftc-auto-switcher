@@ -4,9 +4,12 @@ const WebSocket = require("ws");
 const { streamURL } = require("./core");
 
 class ScoringStream extends EventEmitter {
-  constructor(config, { baseDelay = 1000, pingInterval = 10000 } = {}) {
+  constructor(config, { baseDelay = 1000, pingInterval = 10000, audience = false } = {}) {
     super();
-    this.url = streamURL(config);
+    const url = new URL(streamURL(config));
+    this.audience = audience;
+    if (audience) url.pathname = "/stream/display/command/";
+    this.url = url.href;
     this.baseDelay = baseDelay;
     this.pingInterval = pingInterval;
     this.attempt = 0;
@@ -23,13 +26,14 @@ class ScoringStream extends EventEmitter {
     this.emit("connecting");
     const ws = (this.socket = new WebSocket(this.url, {
       handshakeTimeout: 5000,
-      maxPayload: 65536,
+      maxPayload: this.audience ? 1048576 : 65536,
     }));
     let lastPong = true;
     let openedAt;
     ws.on("open", () => {
       if (this.socket !== ws || this.stopped) return;
       openedAt = Date.now();
+      if (this.audience) ws.send(JSON.stringify(require("./ceremonies").displayConfig));
       this.emit("connected");
       this.heartbeat = setInterval(() => {
         if (!lastPong) return ws.terminate();
